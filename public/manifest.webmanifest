@@ -1,0 +1,10 @@
+{
+  "name": "NO COFFEE, NO MERCY",
+  "short_name": "No Coffee",
+  "description": "A pixel-art zombie jump'n'run about an office worker who really needs coffee.",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0d0b18",
+  "theme_color": "#161326"
+}
