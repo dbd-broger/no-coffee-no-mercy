@@ -150,6 +150,14 @@ class SaveManagerImpl {
     return this.data.unlockedLevel >= 7;
   }
 
+  /** Hidden tester unlock (5 taps on the start-screen logo): opens all 12 levels of both worlds. */
+  unlockAllLevels(): void {
+    this.data.unlockedLevel = 12;
+    this.data.introSeen = true;
+    this.data.justUnlockedLevel = null;
+    this.persist();
+  }
+
   saveCheckpoint(level: number, checkpointIndex: number): void {
     this.data.activeLevel = level;
     this.data.activeCheckpoint = checkpointIndex;

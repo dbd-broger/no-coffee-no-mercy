@@ -167,6 +167,42 @@ export class StartMenuScene extends Phaser.Scene {
       ease: 'Sine.easeInOut',
     });
 
+    // Hidden tester unlock: tap/click the logo 5 times within 3 s → all 12 levels open.
+    let logoTaps = 0;
+    let firstTapAt = 0;
+    let unlocking = false;
+    logo.setInteractive();
+    logo.on('pointerdown', () => {
+      if (unlocking) return;
+      const now = this.time.now;
+      if (now - firstTapAt > 3000) {
+        logoTaps = 0;
+        firstTapAt = now;
+      }
+      logoTaps += 1;
+      if (logoTaps < 5) return;
+      unlocking = true;
+      SoundEngine.unlock();
+      SaveManager.unlockAllLevels();
+      SoundEngine.playUnlockFanfare();
+      this.cameras.main.flash(260, 168, 255, 62);
+      this.add
+        .text(W / 2, 208, t.devUnlockAll, {
+          fontFamily: MONO_FONT,
+          fontSize: '14px',
+          fontStyle: 'bold',
+          color: '#a8ff3e',
+          stroke: '#0d0914',
+          strokeThickness: 5,
+          backgroundColor: '#0b2419',
+          padding: { x: 10, y: 5 },
+        })
+        .setResolution(2)
+        .setOrigin(0.5)
+        .setDepth(40);
+      this.time.delayedCall(1400, () => this.scene.restart());
+    });
+
     this.add
       .text(W / 2, 174, t.subtitle, {
         fontFamily: MONO_FONT,

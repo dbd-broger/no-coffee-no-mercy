@@ -87,6 +87,7 @@ export interface Translations {
   world2Locked: string;
   world2Unlocked: string;
   switchWorldHint: string;
+  devUnlockAll: string;
   map2Header: string;
   nextWorld: string;
   boss2Name: string;
@@ -203,6 +204,7 @@ export const TEXT: Record<Lang, Translations> = {
     world2Locked: 'WORLD 2 LOCKED — DESTROY THE DOOM-MECH FIRST!',
     world2Unlocked: 'WORLD 2 UNLOCKED: THE VITABEAN PLANTATION!',
     switchWorldHint: 'Q / E: SWITCH WORLD  •  LB / RB',
+    devUnlockAll: '☠ TEST MODE: ALL 12 LEVELS UNLOCKED ☠',
     map2Header: 'VITABEAN JUNGLE MAP',
     nextWorld: 'WORLD 2 ▶',
     boss2Name: 'VITABEAN HYDRA',
@@ -326,6 +328,7 @@ export const TEXT: Record<Lang, Translations> = {
     world2Locked: 'WELT 2 GESPERRT — ZERSTÖRE ERST DEN DOOM-MECH!',
     world2Unlocked: 'WELT 2 FREIGESCHALTET: DIE VITABEAN-PLANTAGE!',
     switchWorldHint: 'Q / E: WELT WECHSELN  •  LB / RB',
+    devUnlockAll: '☠ TESTMODUS: ALLE 12 LEVEL FREIGESCHALTET ☠',
     map2Header: 'VITABEAN-DSCHUNGELKARTE',
     nextWorld: 'WELT 2 ▶',
     boss2Name: 'VITABEAN-HYDRA',
