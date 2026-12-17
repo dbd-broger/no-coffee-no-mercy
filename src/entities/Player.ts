@@ -2,13 +2,21 @@ import Phaser from 'phaser';
 import { InputManager } from '../systems/InputManager';
 import { SoundEngine } from '../audio/SoundEngine';
 
-export type WeaponType = 'stapler' | 'spread' | 'rapid' | 'laser';
+export type WeaponType = 'stapler' | 'spread' | 'rapid' | 'laser' | 'flame' | 'rail' | 'grenade';
 
 export interface PlayerBullet extends Phaser.Physics.Arcade.Sprite {
   damage: number;
   piercing: boolean;
   hitIds: Set<number>;
   bornAt: number;
+  /** Lifetime in ms before GameScene removes it (default 1200). Flame puffs use ~380. */
+  lifeMs?: number;
+  /** Explodes (AoE) on enemy/solid contact or when lifeMs runs out — handled by GameScene.explodeAt(). */
+  explosive?: boolean;
+  /** AoE radius in world px for explosive bullets (default 60). */
+  aoeRadius?: number;
+  /** Set by GameScene once the explosive bullet has detonated (prevents double blasts). */
+  exploded?: boolean;
 }
 
 export class Player extends Phaser.Physics.Arcade.Sprite {
@@ -232,6 +240,36 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       this.spawnBullet(muzzleX, muzzleY, this.facing * 470, 0, 'bullet-laser', 2.5, true, time);
       this.scene.cameras.main.shake(70, 0.005);
       InputManager.rumble(75, 0.35, 0.25);
+    } else if (this.weapon === 'flame') {
+      // Espresso Flamethrower: short-range piercing fire stream (BASIC version — weapons agent polishes)
+      this.shootCooldown = 55;
+      const b = this.spawnBullet(
+        muzzleX,
+        muzzleY + Phaser.Math.Between(-2, 2),
+        this.facing * Phaser.Math.Between(200, 240),
+        Phaser.Math.Between(-28, 28),
+        'bullet-flame',
+        0.55,
+        true,
+        time,
+      );
+      if (b) b.lifeMs = 380;
+    } else if (this.weapon === 'rail') {
+      // Bean Railgun: slow, massive piercing slug
+      this.shootCooldown = 650;
+      this.spawnBullet(muzzleX, muzzleY, this.facing * 900, 0, 'bullet-rail', 6, true, time);
+      this.scene.cameras.main.shake(120, 0.009);
+      InputManager.rumble(140, 0.6, 0.4);
+    } else if (this.weapon === 'grenade') {
+      // Mocha Grenade Launcher: arcing explosive shell
+      this.shootCooldown = 520;
+      const b = this.spawnBullet(muzzleX, muzzleY - 2, this.facing * 200, -230, 'bullet-grenade', 8, false, time);
+      if (b) {
+        b.explosive = true;
+        b.aoeRadius = 60;
+        b.lifeMs = 1100;
+        (b.body as Phaser.Physics.Arcade.Body).setAllowGravity(true);
+      }
     }
 
     this.shootAnimTimer = 110;
@@ -281,9 +319,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     damage: number,
     piercing: boolean,
     time: number,
-  ): void {
+  ): PlayerBullet | null {
     const bullet = this.bulletsGroup.create(x, y, key, 0) as PlayerBullet;
-    if (!bullet) return;
+    if (!bullet) return null;
     bullet.damage = damage;
     bullet.piercing = piercing;
     bullet.hitIds = new Set<number>();
@@ -294,6 +332,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     const body = bullet.body as Phaser.Physics.Arcade.Body;
     body.setAllowGravity(false);
     body.setVelocity(vx, vy);
+    return bullet;
   }
 
   private spawnDust(x: number, y: number): void {

@@ -58,6 +58,9 @@ export interface Translations {
     spread: string;
     rapid: string;
     laser: string;
+    flame: string;
+    rail: string;
+    grenade: string;
   };
   combos: {
     tier1: string;
@@ -77,6 +80,30 @@ export interface Translations {
   warnSaw: string;
   barrelDrop: string;
   supplyDrop: string;
+  // === WORLD 2 + WOW FX ===
+  worldShort: string;
+  world1Name: string;
+  world2Name: string;
+  world2Locked: string;
+  world2Unlocked: string;
+  map2Header: string;
+  nextWorld: string;
+  boss2Name: string;
+  boss2Phase1: string;
+  boss2Phase2: string;
+  boss2Phase3: string;
+  boss2ClearedSub: string;
+  warnRootSlam: string;
+  warnAcidRain: string;
+  warnSporeStorm: string;
+  warnCaffeineBeam: string;
+  warnHeadLunge: string;
+  comicWords2: string[];
+  comboFrenzy: string;
+  bossIncoming: string;
+  toxicDrop: string;
+  gameCompleteTitle: string;
+  gameCompleteSub: string;
 }
 
 export const TEXT: Record<Lang, Translations> = {
@@ -138,6 +165,9 @@ export const TEXT: Record<Lang, Translations> = {
       spread: '4-BARREL HOLE RIPPER',
       rapid: 'SHREDDER FAX-MINIGUN',
       laser: 'EXEC DEATH-LASER',
+      flame: 'ESPRESSO FLAMETHROWER',
+      rail: 'BEAN RAILGUN',
+      grenade: 'MOCHA GRENADE LAUNCHER',
     },
     combos: {
       tier1: 'BRUTAL!',
@@ -166,6 +196,38 @@ export const TEXT: Record<Lang, Translations> = {
     warnSaw: '! SAWBLADES !',
     barrelDrop: 'EXPLOSIVE BARREL! SHOOT IT!',
     supplyDrop: 'WEAPON & COFFEE DROP!',
+    worldShort: 'WORLD',
+    world1Name: 'THE COMMUTE',
+    world2Name: 'VITABEAN PLANTATION',
+    world2Locked: 'WORLD 2 LOCKED — DESTROY THE DOOM-MECH FIRST!',
+    world2Unlocked: 'WORLD 2 UNLOCKED: THE VITABEAN PLANTATION!',
+    map2Header: 'VITABEAN JUNGLE MAP',
+    nextWorld: 'WORLD 2 ▶',
+    boss2Name: 'VITABEAN HYDRA',
+    boss2Phase1: 'PHASE 1: ROOT OF ALL EVIL',
+    boss2Phase2: 'PHASE 2: HOSTILE PHOTOSYNTHESIS',
+    boss2Phase3: 'PHASE 3: DECAF DOOMSDAY!',
+    boss2ClearedSub: 'THE HYDRA IS COMPOST. THE LAST REAL BEAN IS YOURS.',
+    warnRootSlam: '! ROOT SLAM !',
+    warnAcidRain: '! ACID RAIN !',
+    warnSporeStorm: '! SPORE STORM !',
+    warnCaffeineBeam: '! CAFFEINE BEAM !',
+    warnHeadLunge: '! HEAD LUNGE !',
+    comicWords2: [
+      'SQUELCH!',
+      'COMPOSTED!',
+      "DECAF'D!",
+      'UPROOTED!',
+      'ROASTED!',
+      'BREWED!',
+      'SPLIT!',
+      'GROUND UP!',
+    ],
+    comboFrenzy: 'CAFFEINE FRENZY!',
+    bossIncoming: 'WARNING: BOSS APPROACHING',
+    toxicDrop: 'TOXIC SUPPLY DROP!',
+    gameCompleteTitle: 'THE LAST REAL BEAN IS SAVED!',
+    gameCompleteSub: 'Dave finally gets his coffee. Monday is cancelled. Forever.',
   },
   de: {
     subtitle: 'BRUTALES ZOMBIE-ARBEITSWEG-GEMETZEL',
@@ -225,6 +287,9 @@ export const TEXT: Record<Lang, Translations> = {
       spread: '4-FACH LOCHER-SCHROTFLINTE',
       rapid: 'SCHREDDER-FAX-MINIGUN',
       laser: 'CHEF-TODESLASER',
+      flame: 'ESPRESSO-FLAMMENWERFER',
+      rail: 'BOHNEN-RAILGUN',
+      grenade: 'MOKKA-GRANATWERFER',
     },
     combos: {
       tier1: 'BRUTAL!',
@@ -253,5 +318,37 @@ export const TEXT: Record<Lang, Translations> = {
     warnSaw: '! SÄGEBLÄTTER !',
     barrelDrop: 'SPRENGFASS! DRAUFSCHIESSEN!',
     supplyDrop: 'WAFFEN- & KAFFEE-NACHSCHUB!',
+    worldShort: 'WELT',
+    world1Name: 'DER ARBEITSWEG',
+    world2Name: 'VITABEAN-PLANTAGE',
+    world2Locked: 'WELT 2 GESPERRT — ZERSTÖRE ERST DEN DOOM-MECH!',
+    world2Unlocked: 'WELT 2 FREIGESCHALTET: DIE VITABEAN-PLANTAGE!',
+    map2Header: 'VITABEAN-DSCHUNGELKARTE',
+    nextWorld: 'WELT 2 ▶',
+    boss2Name: 'VITABEAN-HYDRA',
+    boss2Phase1: 'PHASE 1: WURZEL ALLEN ÜBELS',
+    boss2Phase2: 'PHASE 2: FEINDLICHE FOTOSYNTHESE',
+    boss2Phase3: 'PHASE 3: ENTKOFFEINIERTER WELTUNTERGANG!',
+    boss2ClearedSub: 'DIE HYDRA IST KOMPOST. DIE LETZTE ECHTE BOHNE GEHÖRT DIR.',
+    warnRootSlam: '! WURZELSCHLAG !',
+    warnAcidRain: '! SÄUREREGEN !',
+    warnSporeStorm: '! SPORENSTURM !',
+    warnCaffeineBeam: '! KOFFEIN-STRAHL !',
+    warnHeadLunge: '! KOPFSTOSS !',
+    comicWords2: [
+      'GLIBBER!',
+      'KOMPOSTIERT!',
+      'ENTKOFFEINIERT!',
+      'ENTWURZELT!',
+      'GERÖSTET!',
+      'AUFGEBRÜHT!',
+      'GESPALTEN!',
+      'GEMAHLEN!',
+    ],
+    comboFrenzy: 'KOFFEIN-RAUSCH!',
+    bossIncoming: 'WARNUNG: BOSS NÄHERT SICH',
+    toxicDrop: 'GIFTIGER NACHSCHUB!',
+    gameCompleteTitle: 'DIE LETZTE ECHTE BOHNE IST GERETTET!',
+    gameCompleteSub: 'Dave bekommt endlich seinen Kaffee. Montag ist abgesagt. Für immer.',
   },
 };

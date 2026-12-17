@@ -1,9 +1,21 @@
 import Phaser from 'phaser';
-import { getLevel, getLevelName, LevelConfig, PickupKind } from '../data/levels';
+import {
+  getLevel,
+  getLevelName,
+  levelNumberInWorld,
+  LevelConfig,
+  PickupKind,
+  TileSetId,
+  WORLD_WEAPON_DROPS,
+  ZombieKind,
+} from '../data/levels';
 import { Player, PlayerBullet } from '../entities/Player';
 import { Zombie } from '../entities/Zombie';
 import { MiniBoss } from '../entities/MiniBoss';
 import { BossDoomMech } from '../entities/BossDoomMech';
+import { BossHydra } from '../entities/BossHydra';
+import type { FinalBoss } from '../entities/FinalBoss';
+import { Fx } from '../fx/Fx';
 import { InputManager } from '../systems/InputManager';
 import { SaveManager } from '../systems/SaveManager';
 import { SoundEngine } from '../audio/SoundEngine';
@@ -18,6 +30,51 @@ interface BarrelSprite extends Phaser.Physics.Arcade.Sprite {
   hp: number;
   detonated: boolean;
 }
+
+/** Enemy projectiles that are NOT destroyed when they hit the player or a wall. */
+const PERSISTENT_ENEMY_PROJECTILES = new Set<string>([
+  'sawblade',
+  'shockwave',
+  'toxic-wave',
+  'spore-cloud',
+  'flame-burst',
+]);
+
+/** Tile texture keys per tile set. 'city' = original World 1 art; others come from World2Tiles.ts. */
+const TILESET_KEYS: Record<TileSetId, { top: string; grassTop: string; fill: string; crate: string; platform: string; hazard: string }> = {
+  city: {
+    top: 'tile-road-top',
+    grassTop: 'tile-grass-top',
+    fill: 'tile-road-fill',
+    crate: 'tile-crate',
+    platform: 'tile-platform',
+    hazard: 'tile-hazard',
+  },
+  jungle: {
+    top: 'tile-jungle-top',
+    grassTop: 'tile-jungle-top',
+    fill: 'tile-jungle-fill',
+    crate: 'tile-jungle-crate',
+    platform: 'tile-jungle-platform',
+    hazard: 'tile-jungle-hazard',
+  },
+  factory: {
+    top: 'tile-factory-top',
+    grassTop: 'tile-factory-top',
+    fill: 'tile-factory-fill',
+    crate: 'tile-factory-crate',
+    platform: 'tile-factory-platform',
+    hazard: 'tile-factory-hazard',
+  },
+  lab: {
+    top: 'tile-lab-top',
+    grassTop: 'tile-lab-top',
+    fill: 'tile-lab-fill',
+    crate: 'tile-lab-crate',
+    platform: 'tile-lab-platform',
+    hazard: 'tile-lab-hazard',
+  },
+};
 
 interface CheckpointObj {
   id: number;
@@ -46,7 +103,7 @@ export class GameScene extends Phaser.Scene {
   private miniBoss: MiniBoss | null = null;
   private miniBossAlerted = false;
 
-  private boss: BossDoomMech | null = null;
+  private boss: FinalBoss | null = null;
   private bossActive = false;
   private levelCleared = false;
   private bossBarrelTimer = 0;
@@ -60,6 +117,8 @@ export class GameScene extends Phaser.Scene {
 
   private bgFar!: Phaser.GameObjects.TileSprite;
   private bgMid!: Phaser.GameObjects.TileSprite;
+  private bgFg: Phaser.GameObjects.TileSprite | null = null;
+  private fx!: Fx;
 
   private startTimeMs = 0;
   private deaths = 0;
@@ -88,6 +147,7 @@ export class GameScene extends Phaser.Scene {
     this.bossSupplyTimer = 0;
     this.lightningTimer = 3500;
     this.lightningFlash = null;
+    this.bgFg = null;
     this.checkpoints = [];
     this.triggeredQuips.clear();
     this.deaths = 0;
@@ -96,6 +156,20 @@ export class GameScene extends Phaser.Scene {
     this.maxCombo = 0;
     this.comboTimer = 0;
     this.hitstopTimer = 0;
+  }
+
+  /** Texture key if it exists, else the fallback (keeps the game running while art is missing). */
+  private texOr(key: string | undefined, fallback: string): string {
+    return key && this.textures.exists(key) ? key : fallback;
+  }
+
+  private weaponDrops(): PickupKind[] {
+    return WORLD_WEAPON_DROPS[this.levelCfg.world];
+  }
+
+  private randomWeaponDrop(): PickupKind {
+    const list = this.weaponDrops();
+    return list[Phaser.Math.Between(0, list.length - 1)];
   }
 
   // Safe deferred destruction so Arcade Physics NEVER touches a null body mid-overlap step!
@@ -130,9 +204,20 @@ export class GameScene extends Phaser.Scene {
     this.scene.bringToTop('HudScene');
 
     this.cameras.main.setZoom(2);
-    this.add.image(480, 270, map.skyKey).setScrollFactor(0).setDepth(0);
-    this.bgFar = this.add.tileSprite(480, 270, 480, 270, 'bg-far').setScrollFactor(0).setDepth(1);
-    this.bgMid = this.add.tileSprite(480, 270, 480, 270, 'bg-mid').setScrollFactor(0).setDepth(2);
+    this.fx = Fx.attach(this);
+    this.add.image(480, 270, this.texOr(map.skyKey, 'bg-sky')).setScrollFactor(0).setDepth(0);
+    this.bgFar = this.add
+      .tileSprite(480, 270, 480, 270, this.texOr(map.bgFarKey, 'bg-far'))
+      .setScrollFactor(0)
+      .setDepth(1);
+    this.bgMid = this.add
+      .tileSprite(480, 270, 480, 270, this.texOr(map.bgMidKey, 'bg-mid'))
+      .setScrollFactor(0)
+      .setDepth(2);
+    if (map.fgKey && this.textures.exists(map.fgKey)) {
+      // Foreground silhouettes (vines, pipes...) in FRONT of the action for depth.
+      this.bgFg = this.add.tileSprite(480, 270, 480, 270, map.fgKey).setScrollFactor(0).setDepth(45);
+    }
 
     if (map.lightning) {
       this.lightningFlash = this.add
@@ -197,7 +282,7 @@ export class GameScene extends Phaser.Scene {
     );
 
     map.enemies.forEach((e) => {
-      const yOffset = e.kind === 'brute' ? -4 : 0;
+      const yOffset = Zombie.isHeavy(e.kind) ? -4 : 0;
       const z = new Zombie(
         this,
         e.x * T,
@@ -227,8 +312,9 @@ export class GameScene extends Phaser.Scene {
         mb.variant,
         mb.hp,
         this.enemyBullets,
-        (sx, sy) => {
-          const h = new Zombie(this, sx, sy, 'shambler', 80, this.enemyBullets);
+        (sx, sy, kind?: ZombieKind) => {
+          const helperKind: ZombieKind = kind ?? (map.world === 2 ? 'sporeling' : 'shambler');
+          const h = new Zombie(this, sx, sy, helperKind, 80, this.enemyBullets);
           this.zombies.add(h);
         },
         () => {
@@ -243,8 +329,30 @@ export class GameScene extends Phaser.Scene {
       this.physics.add.collider(this.miniBoss, this.solids);
     }
 
+    // === WORLD 2 FINAL BOSS: VITABEAN HYDRA (level 12) ===
+    if (map.isBossLevel && map.bossSpawn && map.world === 2) {
+      this.boss = new BossHydra(this, map.bossSpawn.x * T, map.bossSpawn.y * T, 0, worldW, this.enemyBullets, {
+        summon: (sx, sy, kind) => {
+          const helper = new Zombie(this, sx, sy, kind, 90, this.enemyBullets);
+          this.zombies.add(helper);
+        },
+        beamHit: (beamY, halfH) => {
+          if (Math.abs(this.player.y - beamY) <= halfH + 10) {
+            this.damagePlayer(1, this.boss?.x ?? this.player.x);
+          }
+        },
+        areaHit: (cx, cy, halfW, halfH) => {
+          if (Math.abs(this.player.x - cx) <= halfW + 6 && Math.abs(this.player.y - cy) <= halfH + 12) {
+            this.damagePlayer(1, cx);
+          }
+        },
+        defeated: () => this.onBossDefeated(),
+      });
+      this.physics.add.collider(this.boss, this.solids);
+    }
+
     // === DEDICATED LEVEL 6 FINAL BOSS MECH ===
-    if (map.isBossLevel && map.bossSpawn) {
+    if (map.isBossLevel && map.bossSpawn && map.world === 1) {
       this.boss = new BossDoomMech(
         this,
         map.bossSpawn.x * T,
@@ -283,13 +391,22 @@ export class GameScene extends Phaser.Scene {
 
     this.physics.add.collider(this.playerBullets, this.solids, (bulletObj) => {
       const b = bulletObj as PlayerBullet;
-      if (b.active && !b.piercing) this.safeRemove(b);
+      if (!b.active) return;
+      if (b.explosive) {
+        this.detonateBullet(b);
+      } else if (!b.piercing) {
+        this.safeRemove(b);
+      }
     });
 
     this.physics.add.overlap(this.playerBullets, this.barrels, (bulletObj, barrelObj) => {
       const b = bulletObj as PlayerBullet;
       const bar = barrelObj as BarrelSprite;
       if (!b.active || !b.body || !bar.active || !bar.body || bar.detonated) return;
+      if (b.explosive) {
+        this.detonateBullet(b);
+        return;
+      }
       if (!b.piercing) this.safeRemove(b);
       this.hitBarrel(bar, b.damage);
     });
@@ -300,6 +417,10 @@ export class GameScene extends Phaser.Scene {
       if (!b.active || !b.body || !z.active || z.dead) return;
       if (b.hitIds.has(z.uid)) return;
       b.hitIds.add(z.uid);
+      if (b.explosive) {
+        this.detonateBullet(b);
+        return;
+      }
 
       const dir = (b.body as Phaser.Physics.Arcade.Body).velocity.x >= 0 ? 1 : -1;
       const killed = z.takeHit(b.damage, dir, this.combo + 1);
@@ -316,6 +437,10 @@ export class GameScene extends Phaser.Scene {
         if (!b || !b.hitIds || !b.active || !b.body || !this.miniBoss || !this.miniBoss.active || this.miniBoss.dead) return;
         if (b.hitIds.has(this.miniBoss.uid)) return;
         b.hitIds.add(this.miniBoss.uid);
+        if (b.explosive) {
+          this.detonateBullet(b);
+          return;
+        }
         const dir = (b.body as Phaser.Physics.Arcade.Body).velocity.x >= 0 ? 1 : -1;
         this.miniBoss.takeHit(b.damage, dir);
         if (!b.piercing) this.safeRemove(b);
@@ -333,6 +458,10 @@ export class GameScene extends Phaser.Scene {
         if (!b || !b.hitIds || !b.active || !b.body || !this.boss || !this.bossActive || this.boss.dead) return;
         if (b.hitIds.has(this.boss.uid)) return;
         b.hitIds.add(this.boss.uid);
+        if (b.explosive) {
+          this.detonateBullet(b);
+          return;
+        }
         this.boss.takeHit(b.damage);
         if (!b.piercing) this.safeRemove(b);
       });
@@ -353,13 +482,15 @@ export class GameScene extends Phaser.Scene {
       const eb = bulletObj as Phaser.Physics.Arcade.Sprite;
       if (!eb.active) return;
       const x = eb.x;
-      if (eb.texture.key !== 'sawblade') this.safeRemove(eb);
+      if (!PERSISTENT_ENEMY_PROJECTILES.has(eb.texture.key) && eb.texture.key !== 'shockwave') {
+        this.safeRemove(eb);
+      }
       this.damagePlayer(1, x);
     });
 
     this.physics.add.collider(this.enemyBullets, this.solids, (bulletObj) => {
       const eb = bulletObj as Phaser.Physics.Arcade.Sprite;
-      if (eb.active && eb.texture.key !== 'shockwave' && eb.texture.key !== 'sawblade') {
+      if (eb.active && !PERSISTENT_ENEMY_PROJECTILES.has(eb.texture.key)) {
         this.safeRemove(eb);
       }
     });
@@ -382,7 +513,19 @@ export class GameScene extends Phaser.Scene {
       this.cameras.main.startFollow(this.player, true, 0.14, 0.14, -35, 18);
     }
 
+    this.events.off('force-respawn');
+    this.events.off('spawn-zombie');
     this.events.on('force-respawn', () => this.respawnPlayer());
+    // Enemies can spawn more enemies (slimer split, summons): scene.events.emit('spawn-zombie', x, y, kind)
+    this.events.on('spawn-zombie', (sx: number, sy: number, kind: ZombieKind) => {
+      if (this.levelCleared) return;
+      const z = new Zombie(this, sx, sy, kind, 40, this.enemyBullets);
+      this.zombies.add(z);
+    });
+
+    // === WOW FX: camera post-processing + weather/ambient for this level ===
+    this.fx.setupCamera(map.world);
+    this.fx.startAmbient(map.ambient ?? [], worldW, worldH);
 
     SoundEngine.unlock();
     SoundEngine.playMusic(map.music);
@@ -391,21 +534,40 @@ export class GameScene extends Phaser.Scene {
       this.player.frozen = false;
       this.bossActive = true;
       this.boss?.startFight();
-      this.events.emit('hud-toast', t.bossPhase1, 2400);
+      const bossName = map.world === 2 ? t.boss2Name : t.bossName;
+      const phase1 = map.world === 2 ? t.boss2Phase1 : t.bossPhase1;
+      this.fx.bossIntro(bossName, phase1);
+      this.events.emit('hud-toast', phase1, 2400);
     } else {
-      this.events.emit(
-        'hud-toast',
-        `${t.levelShort} ${map.id}: ${getLevelName(map, lang).toUpperCase()}`,
-        2600,
-      );
+      const levelLabel = this.levelLabel();
+      this.fx.titleCard(`${levelLabel}: ${getLevelName(map, lang).toUpperCase()}`, lang === 'de' ? map.shortDe : map.shortEn);
+      this.events.emit('hud-toast', `${levelLabel}: ${getLevelName(map, lang).toUpperCase()}`, 2600);
     }
+  }
+
+  /** "LVL 3" in World 1, "LVL 2-3" in World 2. */
+  private levelLabel(): string {
+    const t = SaveManager.t();
+    const n = levelNumberInWorld(this.levelCfg.id);
+    return this.levelCfg.world === 1 ? `${t.levelShort} ${n}` : `${t.levelShort} ${this.levelCfg.world}-${n}`;
   }
 
   private buildLevel(): void {
     const map = this.levelCfg;
     const T = map.tileSize;
+    const ts = TILESET_KEYS[map.tileSet ?? 'city'];
+    const city = TILESET_KEYS.city;
+    const tk = {
+      top: this.texOr(ts.top, city.top),
+      grassTop: this.texOr(ts.grassTop, city.grassTop),
+      fill: this.texOr(ts.fill, city.fill),
+      crate: this.texOr(ts.crate, city.crate),
+      platform: this.texOr(ts.platform, city.platform),
+      hazard: this.texOr(ts.hazard, city.hazard),
+    };
 
     map.props.forEach((pr) => {
+      if (!this.textures.exists(pr.texture)) return;
       const tex = this.textures.get(pr.texture);
       const h = tex.getSourceImage().height;
       this.add.image(pr.x * T, pr.y * T - h / 2, pr.texture).setDepth(6);
@@ -419,24 +581,24 @@ export class GameScene extends Phaser.Scene {
           const py = (p.y + ty) * T + T / 2;
 
           if (p.kind === 'oneway') {
-            const tile = this.oneways.create(px, py, 'tile-platform') as Phaser.Physics.Arcade.Sprite;
+            const tile = this.oneways.create(px, py, tk.platform) as Phaser.Physics.Arcade.Sprite;
             tile.setDepth(9);
             const body = tile.body as Phaser.Physics.Arcade.StaticBody;
             body.setSize(T, 6);
             body.setOffset(0, 1);
             body.updateFromGameObject();
           } else if (p.kind === 'hazard') {
-            const tile = this.hazards.create(px, py, 'tile-hazard') as Phaser.Physics.Arcade.Sprite;
+            const tile = this.hazards.create(px, py, tk.hazard) as Phaser.Physics.Arcade.Sprite;
             tile.setDepth(9);
             const body = tile.body as Phaser.Physics.Arcade.StaticBody;
             body.setSize(12, 8);
             body.setOffset(2, 8);
             body.updateFromGameObject();
           } else {
-            let key = 'tile-road-fill';
-            if (p.kind === 'crate') key = 'tile-crate';
-            else if (p.kind === 'solid-grass') key = ty === 0 ? 'tile-grass-top' : 'tile-road-fill';
-            else if (p.kind === 'solid-road') key = ty === 0 ? 'tile-road-top' : 'tile-road-fill';
+            let key = tk.fill;
+            if (p.kind === 'crate') key = tk.crate;
+            else if (p.kind === 'solid-grass') key = ty === 0 ? tk.grassTop : tk.fill;
+            else if (p.kind === 'solid-road') key = ty === 0 ? tk.top : tk.fill;
 
             const tile = this.solids.create(px, py, key) as Phaser.Physics.Arcade.Sprite;
             tile.setDepth(8);
@@ -535,39 +697,44 @@ export class GameScene extends Phaser.Scene {
       onComplete: () => boom.destroy(),
     });
 
-    const blastRadius = 86;
+    this.fx.explosion(bx, by, 1.3, 'fire');
+    this.applyBlast(bx, by, 86, 12, true);
+  }
 
+  /**
+   * Area damage used by barrels and explosive player bullets (Mocha Grenade Launcher).
+   * Damages zombies, mini-boss, final boss and chain-detonates barrels in range.
+   */
+  private applyBlast(bx: number, by: number, blastRadius: number, damage: number, chainBarrels: boolean): void {
     // Blast nearby zombies (snapshot array first to avoid Set mutation while iterating!)
     const zList = this.zombies.getChildren().slice() as Zombie[];
     for (const z of zList) {
       if (z.active && !z.dead && Phaser.Math.Distance.Between(bx, by, z.x, z.y) <= blastRadius) {
         const dir = z.x >= bx ? 1 : -1;
-        const killed = z.takeHit(12, dir, this.combo + 1);
+        const killed = z.takeHit(damage, dir, this.combo + 1);
         if (killed) this.registerKill(z);
       }
     }
 
-    // Blast Mini-Boss if in range
     if (
       this.miniBoss &&
       this.miniBoss.active &&
       !this.miniBoss.dead &&
       Phaser.Math.Distance.Between(bx, by, this.miniBoss.x, this.miniBoss.y) <= blastRadius + 18
     ) {
-      this.miniBoss.takeHit(12, this.miniBoss.x >= bx ? 1 : -1);
+      this.miniBoss.takeHit(damage, this.miniBoss.x >= bx ? 1 : -1);
     }
 
-    // Blast Final Boss if in range
     if (
       this.boss &&
       this.bossActive &&
       !this.boss.dead &&
       Phaser.Math.Distance.Between(bx, by, this.boss.x, this.boss.y) <= blastRadius + 24
     ) {
-      this.boss.takeHit(14);
+      this.boss.takeHit(damage + 2);
     }
 
-    // Chain-detonate nearby barrels safely!
+    if (!chainBarrels) return;
     const bList = this.barrels.getChildren().slice() as BarrelSprite[];
     for (const other of bList) {
       if (
@@ -582,20 +749,42 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** Explosive player bullet (grenade) detonation. Safe to call from collision callbacks. */
+  private detonateBullet(b: PlayerBullet): void {
+    if (b.exploded || !b.active) return;
+    b.exploded = true;
+    const x = b.x;
+    const y = b.y;
+    const radius = b.aoeRadius ?? 60;
+    const damage = b.damage;
+    this.safeRemove(b);
+    SoundEngine.playExplosion(false);
+    InputManager.rumble(150, 0.6, 0.4);
+    this.cameras.main.shake(160, 0.009);
+    this.hitstopTimer = Math.max(this.hitstopTimer, 30);
+    this.fx.explosion(x, y, radius / 66, 'fire');
+    // Defer blast damage out of the physics step (zombie deaths disable bodies).
+    this.time.delayedCall(0, () => this.applyBlast(x, y, radius, damage, true));
+  }
+
   private registerKill(z: Zombie): void {
     this.splats++;
     this.combo++;
     this.maxCombo = Math.max(this.maxCombo, this.combo);
     this.comboTimer = this.comboMaxMs;
-    this.hitstopTimer = z.kind === 'brute' ? 46 : 26;
-    this.cameras.main.shake(z.kind === 'brute' ? 150 : 80, z.kind === 'brute' ? 0.01 : 0.005);
+    const heavy = Zombie.isHeavy(z.kind);
+    this.hitstopTimer = heavy ? 46 : 26;
+    this.cameras.main.shake(heavy ? 150 : 80, heavy ? 0.01 : 0.005);
+    if (this.combo === 5 || this.combo === 10 || this.combo === 20) {
+      const t = SaveManager.t();
+      const tier: 1 | 2 | 3 = this.combo >= 20 ? 3 : this.combo >= 10 ? 2 : 1;
+      const label = tier === 3 ? t.combos.tier3 : tier === 2 ? t.combos.tier2 : t.combos.tier1;
+      this.fx.comboTier(tier, label);
+      SoundEngine.playComboSting(tier);
+    }
 
-    if (z.kind === 'brute') {
-      const weapons: PickupKind[] = ['spread', 'rapid', 'laser'];
-      const drop: PickupKind =
-        this.player.hp <= 3
-          ? 'coffee'
-          : weapons[Phaser.Math.Between(0, weapons.length - 1)];
+    if (heavy) {
+      const drop: PickupKind = this.player.hp <= 3 ? 'coffee' : this.randomWeaponDrop();
       this.spawnPickup(z.x, z.y - 8, drop);
       return;
     }
@@ -626,8 +815,7 @@ export class GameScene extends Phaser.Scene {
     if (this.player.hp < this.player.maxHp && r < 0.28) {
       this.spawnPickup(x, y, 'coffee');
     } else if (r > 0.84 - comboBonus) {
-      const weapons: PickupKind[] = ['spread', 'rapid', 'laser'];
-      this.spawnPickup(x, y, weapons[Phaser.Math.Between(0, weapons.length - 1)]);
+      this.spawnPickup(x, y, this.randomWeaponDrop());
     }
   }
 
@@ -645,6 +833,7 @@ export class GameScene extends Phaser.Scene {
     } else {
       this.player.grantWeapon(kind);
       SoundEngine.playPickup(true);
+      this.fx.shockRing(this.player.x, this.player.y, 26, 0x38e8ff, 320);
       this.events.emit('hud-toast', `${t.weapons[kind]}!`, 1800);
     }
   }
@@ -697,6 +886,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     const dt = Math.min(delta, 40);
+    this.fx.update(dt);
 
     if (this.lightningFlash) {
       this.lightningTimer -= dt;
@@ -718,13 +908,15 @@ export class GameScene extends Phaser.Scene {
     const camX = this.cameras.main.scrollX;
     this.bgFar.tilePositionX = camX * 0.16;
     this.bgMid.tilePositionX = camX * 0.42;
+    if (this.bgFg) this.bgFg.tilePositionX = camX * 1.35;
 
     this.player.updatePlayer(time, dt);
 
     const bullets = this.playerBullets.getChildren().slice() as PlayerBullet[];
     for (const b of bullets) {
-      if (b.active && (time - b.bornAt > 1200 || Math.abs(b.x - this.player.x) > 480)) {
-        this.safeRemove(b);
+      if (b.active && (time - b.bornAt > (b.lifeMs ?? 1200) || Math.abs(b.x - this.player.x) > 480)) {
+        if (b.explosive) this.detonateBullet(b);
+        else this.safeRemove(b);
       }
     }
 
@@ -809,9 +1001,7 @@ export class GameScene extends Phaser.Scene {
             { x: 24 * T, y: 8.5 * T },
           ];
           const spot = spots[Phaser.Math.Between(0, spots.length - 1)];
-          const weapons: PickupKind[] = ['spread', 'rapid', 'laser'];
-          const kind: PickupKind =
-            this.player.hp <= 3 ? 'coffee' : weapons[Phaser.Math.Between(0, weapons.length - 1)];
+          const kind: PickupKind = this.player.hp <= 3 ? 'coffee' : this.randomWeaponDrop();
           this.spawnPickup(spot.x, spot.y, kind);
           this.events.emit('hud-toast', t.supplyDrop, 1400);
         }
@@ -831,8 +1021,11 @@ export class GameScene extends Phaser.Scene {
 
     if (showFinalBoss && this.boss) {
       bossPhase = this.boss.phase;
-      bossLabel =
-        bossPhase === 3 ? t.bossPhase3 : bossPhase === 2 ? t.bossPhase2 : t.bossPhase1;
+      if (this.levelCfg.world === 2) {
+        bossLabel = bossPhase === 3 ? t.boss2Phase3 : bossPhase === 2 ? t.boss2Phase2 : t.boss2Phase1;
+      } else {
+        bossLabel = bossPhase === 3 ? t.bossPhase3 : bossPhase === 2 ? t.bossPhase2 : t.bossPhase1;
+      }
       bossHp = this.boss.hp;
       bossMaxHp = this.boss.maxHp;
     } else if (showMiniBoss && this.miniBoss && this.levelCfg.miniBoss) {
@@ -907,9 +1100,10 @@ export class GameScene extends Phaser.Scene {
     this.player.play('dave-victory', true);
     SoundEngine.stopMusic();
     SoundEngine.playVictory();
+    if (this.boss) this.fx.bossDeath(this.boss.x, this.boss.y);
 
     const elapsedMs = Math.round(performance.now() - this.startTimeMs);
-    SaveManager.recordLevelClear(
+    const unlockedNewWorld = SaveManager.recordLevelClear(
       this.levelCfg.id,
       elapsedMs,
       this.deaths,
@@ -921,14 +1115,14 @@ export class GameScene extends Phaser.Scene {
       if (!this.scene.isActive()) return;
       this.scene.pause();
       this.scene.launch('CutsceneScene', {
-        mode: 'postboss',
+        mode: this.levelCfg.world === 2 ? 'w2postboss' : 'postboss',
         overlay: true,
         onComplete: () => {
           this.scene.resume('GameScene');
           this.events.emit('hud-level-clear', {
             levelId: this.levelCfg.id,
             isBoss: true,
-            unlockedNew: false,
+            unlockedNew: unlockedNewWorld,
             elapsedMs,
             splats: this.splats,
             deaths: this.deaths,

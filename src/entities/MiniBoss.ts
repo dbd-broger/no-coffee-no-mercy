@@ -1,8 +1,10 @@
 import Phaser from 'phaser';
 import { SoundEngine } from '../audio/SoundEngine';
 import { InputManager } from '../systems/InputManager';
+import type { MiniBossVariantId, ZombieKind } from '../data/levels';
 
-export type MiniBossVariant = 1 | 2 | 3 | 4 | 5;
+/** 1-5 = World 1, 6-10 = World 2 (see docs/world2-spec.md). Textures: `mb${v}-walk` / `mb${v}-atk`. */
+export type MiniBossVariant = MiniBossVariantId;
 
 export class MiniBoss extends Phaser.Physics.Arcade.Sprite {
   public readonly uid = 888888;
@@ -18,7 +20,7 @@ export class MiniBoss extends Phaser.Physics.Arcade.Sprite {
   private stateTimer = 0;
   private attackCooldown = 1100;
   private enemyBullets: Phaser.Physics.Arcade.Group;
-  private onSummonHelper: (x: number, y: number) => void;
+  private onSummonHelper: (x: number, y: number, kind?: ZombieKind) => void;
   private onDefeated: () => void;
 
   constructor(
@@ -28,10 +30,10 @@ export class MiniBoss extends Phaser.Physics.Arcade.Sprite {
     variant: MiniBossVariant,
     hp: number,
     enemyBullets: Phaser.Physics.Arcade.Group,
-    onSummonHelper: (x: number, y: number) => void,
+    onSummonHelper: (x: number, y: number, kind?: ZombieKind) => void,
     onDefeated: () => void,
   ) {
-    super(scene, x, y, `mb${variant}-walk`, 0);
+    super(scene, x, y, MiniBoss.tex(scene, variant, 'walk'), 0);
     this.variant = variant;
     this.maxHp = hp;
     this.hp = hp;
@@ -49,7 +51,14 @@ export class MiniBoss extends Phaser.Physics.Arcade.Sprite {
     body.setCollideWorldBounds(true);
 
     this.setDepth(18);
-    this.play(`mb${variant}-walk`);
+    this.play(MiniBoss.tex(scene, variant, 'walk'));
+  }
+
+  /** `mb${v}-walk|atk`, falling back to the matching World 1 sheet while World 2 art is missing. */
+  public static tex(scene: Phaser.Scene, v: MiniBossVariant, kind: 'walk' | 'atk'): string {
+    const key = `mb${v}-${kind}`;
+    if (scene.textures.exists(key)) return key;
+    return `mb${((v - 1) % 5) + 1}-${kind}`;
   }
 
   public updateMiniBoss(delta: number, playerX: number): void {
@@ -100,12 +109,12 @@ export class MiniBoss extends Phaser.Physics.Arcade.Sprite {
     } else {
       body.setVelocityX(0);
     }
-    this.play(`mb${this.variant}-walk`, true);
+    this.play(MiniBoss.tex(this.scene, this.variant, 'walk'), true);
 
     if (this.attackCooldown <= 0 && Math.abs(dx) < 260) {
       this.aiState = 'windup';
       this.stateTimer = 460;
-      this.play(`mb${this.variant}-atk`, true);
+      this.play(MiniBoss.tex(this.scene, this.variant, 'atk'), true);
     }
   }
 
@@ -114,7 +123,9 @@ export class MiniBoss extends Phaser.Physics.Arcade.Sprite {
     this.aiState = 'attack';
     this.stateTimer = 580;
 
-    if (this.variant === 1) {
+    // STUB: World 2 variants (6-10) reuse World 1 attacks until the enemy agent implements them.
+    const v = this.variant > 5 ? ((this.variant - 1) % 5) + 1 : this.variant;
+    if (v === 1) {
       // Butcher Bob: Lunge + spinning bloody Meat Cleavers!
       body.setVelocityX(this.dir * 135);
       this.fireProjectile('cleaver', this.dir * 165, -90, true);
@@ -124,20 +135,20 @@ export class MiniBoss extends Phaser.Physics.Arcade.Sprite {
         }
       });
       SoundEngine.playBossThrow();
-    } else if (this.variant === 2) {
+    } else if (v === 2) {
       // Trucker Hank: Heavy armored rush + ground shockwave!
       body.setVelocityX(this.dir * 155);
       SoundEngine.playShockwave();
       this.scene.cameras.main.shake(140, 0.008);
       this.fireProjectile('shockwave', this.dir * 150, 0, false);
-    } else if (this.variant === 3) {
+    } else if (v === 3) {
       // Barista Chad: Triple scalding acid arc + hop!
       body.setVelocity(-this.dir * 60, -210);
       SoundEngine.playSpit();
       [110, 145, 180].forEach((spd, i) => {
         this.fireProjectile('acid-glob', this.dir * spd, -110 - i * 25, true);
       });
-    } else if (this.variant === 4) {
+    } else if (v === 4) {
       // HR Director Karen: Twin fast shredder volleys + intern summon!
       SoundEngine.playBossRev();
       for (let i = 0; i < 3; i++) {

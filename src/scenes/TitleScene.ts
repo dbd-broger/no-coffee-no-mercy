@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { LEVELS, getLevelName } from '../data/levels';
+// TEMP: World 1 only until the map agent adds the World 1 / World 2 switch.
+import { WORLD1_LEVELS as LEVELS, getLevelName } from '../data/levels';
 import { SaveManager } from '../systems/SaveManager';
 import { SoundEngine } from '../audio/SoundEngine';
 import { InputManager } from '../systems/InputManager';
@@ -594,7 +595,7 @@ export class TitleScene extends Phaser.Scene {
       if (this.navCooldown > 0) {
         this.navCooldown -= delta;
       } else {
-        const maxUnlockedIdx = SaveManager.getData().unlockedLevel - 1;
+        const maxUnlockedIdx = Math.min(LEVELS.length, SaveManager.getData().unlockedLevel) - 1;
         if (InputManager.right && this.selectedIdx < maxUnlockedIdx) {
           this.navCooldown = 260;
           this.walkDaveToNode(this.selectedIdx + 1);

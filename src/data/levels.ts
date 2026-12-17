@@ -1,8 +1,50 @@
 import { Lang } from '../i18n/translations';
 import { MusicTrack } from '../audio/SoundEngine';
+import { WORLD2_LEVELS } from './levelsWorld2';
 
-export type ZombieKind = 'shambler' | 'jogger' | 'spitter' | 'brute';
-export type PickupKind = 'coffee' | 'spread' | 'rapid' | 'laser';
+export type WorldId = 1 | 2;
+
+// World 1 zombies + World 2 VitaBean mutants (see docs/world2-spec.md)
+export type World1ZombieKind = 'shambler' | 'jogger' | 'spitter' | 'brute';
+export type World2ZombieKind =
+  | 'sporeling'
+  | 'vinelasher'
+  | 'slimer'
+  | 'slimelet'
+  | 'labtrooper'
+  | 'beanhulk';
+export type ZombieKind = World1ZombieKind | World2ZombieKind;
+
+export type WeaponPickupKind = 'spread' | 'rapid' | 'laser' | 'flame' | 'rail' | 'grenade';
+export type PickupKind = 'coffee' | WeaponPickupKind;
+
+/** Weapon drops per world (brute/beanhulk drops, random loot, boss supply drops). */
+export const WORLD_WEAPON_DROPS: Record<WorldId, WeaponPickupKind[]> = {
+  1: ['spread', 'rapid', 'laser'],
+  2: ['flame', 'rail', 'grenade', 'spread'],
+};
+
+/** Tile set used to skin platforms. 'city' = original World 1 tiles. */
+export type TileSetId = 'city' | 'jungle' | 'factory' | 'lab';
+
+/** Ambient / weather effects rendered by src/fx/Fx.ts. */
+export type AmbientKind =
+  | 'dust'
+  | 'leaves'
+  | 'embers'
+  | 'ash'
+  | 'rain'
+  | 'bloodrain'
+  | 'lightning'
+  | 'neon'
+  | 'sparks'
+  | 'alarm'
+  | 'fireflies'
+  | 'spores'
+  | 'fog'
+  | 'bubbles'
+  | 'steam'
+  | 'godrays';
 
 export interface PlatformRect {
   x: number;
@@ -44,14 +86,31 @@ export interface QuipTrigger {
   de: string;
 }
 
+export type PropTexture =
+  // World 1
+  | 'prop-lamp'
+  | 'prop-busstop'
+  | 'prop-mailbox'
+  | 'prop-coffee-sign'
+  // World 2 (src/art/World2Tiles.ts)
+  | 'prop-palm'
+  | 'prop-mushroom'
+  | 'prop-tank'
+  | 'prop-vitabean-sign'
+  | 'prop-pipe'
+  | 'prop-sack'
+  | 'prop-warning-light';
+
 export interface PropDef {
   x: number;
   y: number;
-  texture: 'prop-lamp' | 'prop-busstop' | 'prop-mailbox' | 'prop-coffee-sign';
+  texture: PropTexture;
 }
 
+export type MiniBossVariantId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+
 export interface MiniBossDef {
-  variant: 1 | 2 | 3 | 4 | 5;
+  variant: MiniBossVariantId;
   nameEn: string;
   nameDe: string;
   hp: number;
@@ -61,13 +120,25 @@ export interface MiniBossDef {
 
 export interface LevelConfig {
   id: number;
+  /** 1 = Commute (levels 1-6), 2 = VitaBean Plantation (levels 7-12). */
+  world: WorldId;
   nameEn: string;
   nameDe: string;
   shortEn: string;
   shortDe: string;
+  /** Node position on that world's overworld map (960x540 screen space). */
   mapX: number;
   mapY: number;
-  skyKey: 'bg-sky' | 'bg-sky-highway' | 'bg-sky-neon' | 'bg-sky-office' | 'bg-sky-bloodmoon';
+  skyKey: string;
+  /** Parallax layers. Default 'bg-far' / 'bg-mid' (World 1 skyline + suburbs). */
+  bgFarKey?: string;
+  bgMidKey?: string;
+  /** Optional foreground silhouette layer drawn in FRONT of gameplay (480x270, tileable). */
+  fgKey?: string;
+  /** Platform tile skin. Default 'city'. */
+  tileSet?: TileSetId;
+  /** Weather / ambient particle effects (src/fx/Fx.ts). */
+  ambient?: AmbientKind[];
   music: MusicTrack;
   isBossLevel: boolean;
   lightning?: boolean;
@@ -90,6 +161,7 @@ export interface LevelConfig {
 // === LEVEL 1: SUBURBAN APOCALYPSE ===
 const LEVEL_1: LevelConfig = {
   id: 1,
+  world: 1,
   nameEn: 'Suburban Bloodbath',
   nameDe: 'Vorstadt-Blutbad',
   shortEn: 'SUBURBS',
@@ -98,6 +170,7 @@ const LEVEL_1: LevelConfig = {
   mapY: 332,
   skyKey: 'bg-sky',
   music: 'lvl1',
+  ambient: ['leaves', 'dust'],
   isBossLevel: false,
   widthTiles: 185,
   heightTiles: 17,
@@ -208,6 +281,7 @@ const LEVEL_1: LevelConfig = {
 // === LEVEL 2: HIGHWAY OF THE DAMNED ===
 const LEVEL_2: LevelConfig = {
   id: 2,
+  world: 1,
   nameEn: 'Highway of the Damned',
   nameDe: 'Todes-Autobahn',
   shortEn: 'HIGHWAY',
@@ -216,6 +290,7 @@ const LEVEL_2: LevelConfig = {
   mapY: 238,
   skyKey: 'bg-sky-highway',
   music: 'lvl2',
+  ambient: ['embers', 'ash', 'dust'],
   isBossLevel: false,
   widthTiles: 195,
   heightTiles: 17,
@@ -333,6 +408,7 @@ const LEVEL_2: LevelConfig = {
 // === LEVEL 3: THE CURSED COFFEE DISTRICT ===
 const LEVEL_3: LevelConfig = {
   id: 3,
+  world: 1,
   nameEn: 'Cursed Coffee District',
   nameDe: 'Das verfluchte Café-Viertel',
   shortEn: 'CAFÉ DISTRICT',
@@ -341,6 +417,7 @@ const LEVEL_3: LevelConfig = {
   mapY: 326,
   skyKey: 'bg-sky-neon',
   music: 'lvl3',
+  ambient: ['rain', 'neon'],
   isBossLevel: false,
   widthTiles: 200,
   heightTiles: 17,
@@ -455,6 +532,7 @@ const LEVEL_3: LevelConfig = {
 // === LEVEL 4: OFFICE PARK MASSACRE ===
 const LEVEL_4: LevelConfig = {
   id: 4,
+  world: 1,
   nameEn: 'Office Park Massacre',
   nameDe: 'Büro-Massaker',
   shortEn: 'OFFICE PARK',
@@ -463,6 +541,7 @@ const LEVEL_4: LevelConfig = {
   mapY: 224,
   skyKey: 'bg-sky-office',
   music: 'lvl4',
+  ambient: ['sparks', 'alarm', 'dust'],
   isBossLevel: false,
   widthTiles: 205,
   heightTiles: 17,
@@ -582,6 +661,7 @@ const LEVEL_4: LevelConfig = {
 // === LEVEL 5: BLOOD-RED ROOFTOPS (LIGHTNING STORM GAUNTLET!) ===
 const LEVEL_5: LevelConfig = {
   id: 5,
+  world: 1,
   nameEn: 'Blood-Red Rooftops',
   nameDe: 'Blutrote Dächer',
   shortEn: 'ROOFTOPS',
@@ -590,6 +670,7 @@ const LEVEL_5: LevelConfig = {
   mapY: 312,
   skyKey: 'bg-sky-bloodmoon',
   music: 'lvl5',
+  ambient: ['bloodrain', 'lightning', 'embers'],
   isBossLevel: false,
   lightning: true,
   widthTiles: 210,
@@ -716,6 +797,7 @@ const LEVEL_5: LevelConfig = {
 // === LEVEL 6: DEDICATED EPIC FINAL BOSS LEVEL — CORPORATE HELIPAD ARENA! ===
 const LEVEL_6_BOSS: LevelConfig = {
   id: 6,
+  world: 1,
   nameEn: 'FINAL BOSS: Doom-Harvester Mech',
   nameDe: 'ENDBOSS: Doom-Mäher Mech',
   shortEn: 'FINAL BOSS',
@@ -724,6 +806,7 @@ const LEVEL_6_BOSS: LevelConfig = {
   mapY: 206,
   skyKey: 'bg-sky-bloodmoon',
   music: 'boss',
+  ambient: ['ash', 'embers', 'lightning', 'bloodrain'],
   isBossLevel: true,
   lightning: true,
   widthTiles: 30, // Exact 480px wide epic enclosed helipad arena!
@@ -753,7 +836,7 @@ const LEVEL_6_BOSS: LevelConfig = {
   ],
 };
 
-export const LEVELS: LevelConfig[] = [
+export const WORLD1_LEVELS: LevelConfig[] = [
   LEVEL_1,
   LEVEL_2,
   LEVEL_3,
@@ -762,8 +845,32 @@ export const LEVELS: LevelConfig[] = [
   LEVEL_6_BOSS,
 ];
 
+/** All levels of both worlds in play order: ids 1-6 = World 1, ids 7-12 = World 2. */
+export const LEVELS: LevelConfig[] = [...WORLD1_LEVELS, ...WORLD2_LEVELS];
+
+export const MAX_LEVEL = 12;
+export const WORLD_FIRST_LEVEL: Record<WorldId, number> = { 1: 1, 2: 7 };
+export const WORLD_FINAL_LEVEL: Record<WorldId, number> = { 1: 6, 2: 12 };
+
 export function getLevel(id: number): LevelConfig {
   return LEVELS.find((l) => l.id === id) ?? LEVELS[0];
+}
+
+export function getWorldLevels(world: WorldId): LevelConfig[] {
+  return LEVELS.filter((l) => l.world === world);
+}
+
+export function worldOfLevel(id: number): WorldId {
+  return id >= WORLD_FIRST_LEVEL[2] ? 2 : 1;
+}
+
+/** Level number shown to the player inside its world (1-6). */
+export function levelNumberInWorld(id: number): number {
+  return id - WORLD_FIRST_LEVEL[worldOfLevel(id)] + 1;
+}
+
+export function isWorldFinalLevel(id: number): boolean {
+  return id === WORLD_FINAL_LEVEL[1] || id === WORLD_FINAL_LEVEL[2];
 }
 
 export function getLevelName(lvl: LevelConfig, lang: Lang): string {

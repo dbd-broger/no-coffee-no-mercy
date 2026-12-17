@@ -11,7 +11,7 @@ export interface LevelStats {
 export interface SaveData {
   version: number;
   introSeen: boolean;
-  unlockedLevel: number; // Super Mario progression: starts at 1, unlocks up to 6!
+  unlockedLevel: number; // Super Mario progression: starts at 1, unlocks up to 12 (7-12 = World 2)!
   lastSelectedLevel: number;
   justUnlockedLevel: number | null; // triggers unlock animation on WorldMap!
   activeLevel: number;
@@ -153,7 +153,8 @@ class SaveManagerImpl {
     };
 
     let unlockedNew = false;
-    if (level < 6 && this.data.unlockedLevel < level + 1) {
+    // 12 = last level of World 2 (keep in sync with MAX_LEVEL in data/levels.ts)
+    if (level < 12 && this.data.unlockedLevel < level + 1) {
       this.data.unlockedLevel = level + 1;
       this.data.justUnlockedLevel = level + 1;
       this.data.lastSelectedLevel = level + 1;

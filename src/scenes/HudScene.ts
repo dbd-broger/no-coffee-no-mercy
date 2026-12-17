@@ -4,7 +4,7 @@ import { SaveManager } from '../systems/SaveManager';
 import { SoundEngine } from '../audio/SoundEngine';
 import { WeaponType } from '../entities/Player';
 import { isFullscreen, toggleFullscreen } from '../systems/Fullscreen';
-import { LEVELS } from '../data/levels';
+import { LEVELS, isWorldFinalLevel } from '../data/levels';
 
 const UI_FONT = '"Trebuchet MS", "Segoe UI", system-ui, sans-serif';
 const MONO_FONT = '"JetBrains Mono", "Fira Code", "Courier New", monospace';
@@ -400,6 +400,9 @@ export class HudScene extends Phaser.Scene {
       spread: '#f7631b',
       rapid: '#2ce0ff',
       laser: '#ff1e38',
+      flame: '#ff8a1e',
+      rail: '#9ff6ff',
+      grenade: '#a8ff3e',
     };
     this.weaponText.setText(t.weapons[snap.weapon]);
     this.weaponText.setColor(wColors[snap.weapon]);
@@ -408,13 +411,7 @@ export class HudScene extends Phaser.Scene {
       this.weaponBarBg.setVisible(true);
       this.weaponBarFill.setVisible(true);
       this.weaponBarFill.setDisplaySize(Math.max(2, 166 * snap.weaponRatio), 8);
-      this.weaponBarFill.setFillStyle(
-        snap.weapon === 'spread'
-          ? 0xf7631b
-          : snap.weapon === 'rapid'
-            ? 0x2ce0ff
-            : 0xff1e38,
-      );
+      this.weaponBarFill.setFillStyle(Phaser.Display.Color.HexStringToColor(wColors[snap.weapon]).color);
     } else {
       this.weaponBarBg.setVisible(false);
       this.weaponBarFill.setVisible(false);
@@ -570,11 +567,11 @@ export class HudScene extends Phaser.Scene {
         this.scene.stop('GameScene');
         this.scene.stop('HudScene');
         const nextId = payload.levelId + 1;
-        if (nextId === 6) {
+        if (isWorldFinalLevel(nextId)) {
           this.scene.start('CutsceneScene', {
-            mode: 'preboss',
+            mode: nextId === 12 ? 'w2preboss' : 'preboss',
             nextScene: 'GameScene',
-            nextData: { level: 6, checkpoint: 0 },
+            nextData: { level: nextId, checkpoint: 0 },
           });
         } else {
           this.scene.start('GameScene', { level: nextId, checkpoint: 0 });

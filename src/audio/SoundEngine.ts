@@ -8,7 +8,15 @@ export type MusicTrack =
   | 'lvl3'
   | 'lvl4'
   | 'lvl5'
-  | 'boss';
+  | 'boss'
+  // World 2: VitaBean Plantation (placeholder songs below until the audio agent composes them)
+  | 'map2'
+  | 'lvl7'
+  | 'lvl8'
+  | 'lvl9'
+  | 'lvl10'
+  | 'lvl11'
+  | 'boss2';
 
 const N: Record<string, number> = {
   C1: 32.7, Cs1: 34.65, D1: 36.71, Eb1: 38.89, E1: 41.2, F1: 43.65, Fs1: 46.25, G1: 49.0, Ab1: 51.91, A1: 55.0, Bb1: 58.27, B1: 61.74,
@@ -45,7 +53,7 @@ interface SongSpec {
   drumStyle: 'doom' | 'thrash' | 'biker' | 'industrial' | 'groove' | 'melodeath' | 'boss';
 }
 
-const SONGS: Record<Exclude<MusicTrack, 'none'>, SongSpec> = {
+const SONGS: Partial<Record<Exclude<MusicTrack, 'none'>, SongSpec>> = {
   // === OVERWORLD MAP: Moody Heavy Rock / Doom Intermission (~32s loop) ===
   map: {
     bpm: 112,
@@ -221,6 +229,15 @@ const SONGS: Record<Exclude<MusicTrack, 'none'>, SongSpec> = {
     drumStyle: 'boss',
   },
 };
+
+// === WORLD 2 SONGS (PLACEHOLDERS: reuse World 1 specs until composed) ===
+SONGS.map2 = SONGS.map;
+SONGS.lvl7 = SONGS.lvl1;
+SONGS.lvl8 = SONGS.lvl3;
+SONGS.lvl9 = SONGS.lvl4;
+SONGS.lvl10 = SONGS.lvl2;
+SONGS.lvl11 = SONGS.lvl5;
+SONGS.boss2 = SONGS.boss;
 
 class SoundEngineImpl {
   private ctx: AudioContext | null = null;
@@ -453,7 +470,7 @@ class SoundEngineImpl {
     return ctx ? ctx.currentTime : 0;
   }
 
-  playShoot(weapon: 'stapler' | 'spread' | 'rapid' | 'laser' = 'stapler'): void {
+  playShoot(weapon: 'stapler' | 'spread' | 'rapid' | 'laser' | 'flame' | 'rail' | 'grenade' = 'stapler'): void {
     const t = this.now();
     if (!t) return;
     if (weapon === 'stapler') {
@@ -614,6 +631,85 @@ class SoundEngineImpl {
     this.playMetalLead(t + 0.78, N.E5, 0.55, 0.14);
   }
 
+
+  // =====================================================================
+  // WORLD 2 + WOW-FX SOUND EFFECTS (STUBS: audio agent replaces bodies)
+  // Keep these names and signatures — gameplay code already calls them.
+  // =====================================================================
+
+  /** Espresso flamethrower: short whoosh/roar, called every ~55 ms while firing. */
+  playFlame(): void {
+    const t = this.now();
+    if (!t) return;
+    this.synthNoiseAt(t, 0.06, 0.06, 'bandpass', 900);
+  }
+
+  /** Bean railgun: charged crack + long zap. */
+  playRailgun(): void {
+    this.playShoot('laser');
+  }
+
+  /** Mocha grenade launcher: hollow 'thoonk'. */
+  playGrenadeLaunch(): void {
+    this.playShoot('spread');
+  }
+
+  /** Slime / toxic mutant death: wet squelch. */
+  playSlimeSplat(combo = 1): void {
+    this.playZombieSplat(combo);
+  }
+
+  /** Sporeling death / spore cloud release: soft puff + hiss. */
+  playSporeBurst(): void {
+    this.playSpit();
+  }
+
+  /** Lab trooper plasma rifle shot. */
+  playPlasmaShot(): void {
+    this.playShoot('rapid');
+  }
+
+  /** Vine lasher whip crack. */
+  playVineWhip(): void {
+    this.playBossThrow();
+  }
+
+  /** Lab alarm klaxon blip (ambient 'alarm' effect, boss warnings). */
+  playAlarm(): void {
+    this.playTypeBlip(true);
+  }
+
+  /** Hydra roar (world 2 final boss phase changes / intro). */
+  playHydraRoar(): void {
+    this.playBossRev();
+  }
+
+  /** Deep cinematic impact: boss intro slam, level title card, huge explosions. */
+  playBigImpact(): void {
+    this.playExplosion(true);
+  }
+
+  /** Rising whoosh for slow-motion / cinematic moments. */
+  playWhoosh(): void {
+    this.playJump();
+  }
+
+  /** Thunder crack for 'lightning' ambient. */
+  playThunder(): void {
+    this.playExplosion(false);
+  }
+
+  /** Short glassy shatter (lab tanks, specimen jars, shields). */
+  playShatter(): void {
+    this.playHit();
+  }
+
+  /** Combo-frenzy sting when a combo tier is reached (tier 1-3). */
+  playComboSting(tier: 1 | 2 | 3): void {
+    void tier;
+    this.playCheckpoint();
+  }
+
   // --- 16-BAR (256-STEP) LONG-FORM HEAVY METAL & ROCK ENGINE (CONSTANT LOCKED BPM!) ---
   playMusic(track: MusicTrack): void {
     if (this.currentTrack === track && this.schedulerId !== null) return;
@@ -629,7 +725,7 @@ class SoundEngineImpl {
     this.schedulerId = window.setInterval(() => {
       if (this.musicMuted || !this.ctx || this.ctx.state !== 'running') return;
       if (this.currentTrack === 'none') return;
-      const spec = SONGS[this.currentTrack];
+      const spec = SONGS[this.currentTrack] ?? SONGS.map!;
       const stepDur = 60 / spec.bpm / 4; // LOCKED constant 16th-note duration!
       while (this.nextStepTime < this.ctx.currentTime + 0.14) {
         this.scheduleSongStep(spec, this.step, this.nextStepTime);

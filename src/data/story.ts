@@ -2,12 +2,24 @@ import { Lang } from '../i18n/translations';
 
 export interface DialogueLine {
   speaker: string;
-  portrait: 'portrait-dave' | 'portrait-margaret';
+  portrait: 'portrait-dave' | 'portrait-margaret' | 'portrait-kross' | 'portrait-rosa';
   side: 'left' | 'right';
   text: string;
 }
 
-export type CutsceneMode = 'intro' | 'preboss' | 'postboss';
+export type CutsceneMode =
+  | 'intro'
+  | 'preboss'
+  | 'postboss'
+  // World 2: VitaBean Plantation (story agent writes the full dialogue)
+  | 'w2intro'
+  | 'w2preboss'
+  | 'w2postboss';
+
+/** Which world a cutscene belongs to (drives backdrop + preview sprites in CutsceneScene). */
+export function cutsceneWorld(mode: CutsceneMode): 1 | 2 {
+  return mode.startsWith('w2') ? 2 : 1;
+}
 
 const STORIES: Record<Lang, Record<CutsceneMode, DialogueLine[]>> = {
   en: {
@@ -77,6 +89,30 @@ const STORIES: Record<Lang, Record<CutsceneMode, DialogueLine[]>> = {
         text: 'Wait... it\'s 9:01 AM. Oh well. The boss is literally in pieces.',
       },
     ],
+    w2intro: [
+      {
+        speaker: 'DAVE (ACCOUNTING)',
+        portrait: 'portrait-dave',
+        side: 'left',
+        text: 'This espresso is... DECAF?! Who did this?!',
+      },
+    ],
+    w2preboss: [
+      {
+        speaker: 'DR. KROSS (VITABEAN CEO)',
+        portrait: 'portrait-kross',
+        side: 'right',
+        text: 'You will never take the last real bean, Dave!',
+      },
+    ],
+    w2postboss: [
+      {
+        speaker: 'DAVE (ACCOUNTING)',
+        portrait: 'portrait-dave',
+        side: 'left',
+        text: 'Finally. Real coffee.',
+      },
+    ],
   },
   de: {
     intro: [
@@ -143,6 +179,30 @@ const STORIES: Record<Lang, Record<CutsceneMode, DialogueLine[]>> = {
         portrait: 'portrait-dave',
         side: 'left',
         text: 'Moment... 09:01 Uhr. Egal. Der Chef liegt sowieso in Einzelteilen auf dem Dach.',
+      },
+    ],
+    w2intro: [
+      {
+        speaker: 'DAVE (BUCHHALTUNG)',
+        portrait: 'portrait-dave',
+        side: 'left',
+        text: 'Dieser Espresso ist... ENTKOFFEINIERT?! Wer war das?!',
+      },
+    ],
+    w2preboss: [
+      {
+        speaker: 'DR. KROSS (VITABEAN-CHEFIN)',
+        portrait: 'portrait-kross',
+        side: 'right',
+        text: 'Die letzte echte Bohne bekommst du nie, Dave!',
+      },
+    ],
+    w2postboss: [
+      {
+        speaker: 'DAVE (BUCHHALTUNG)',
+        portrait: 'portrait-dave',
+        side: 'left',
+        text: 'Endlich. Echter Kaffee.',
       },
     ],
   },

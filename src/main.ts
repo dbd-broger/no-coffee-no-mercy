@@ -35,6 +35,11 @@ const config: Phaser.Types.Core.GameConfig = {
 
 const game = new Phaser.Game(config);
 
+// Dev-only debug handle for automated playtests (stripped from production builds).
+if (import.meta.env.DEV) {
+  (window as unknown as { __game: Phaser.Game }).__game = game;
+}
+
 // Hide HTML loading screen as soon as Phaser finishes booting
 game.events.once(Phaser.Core.Events.READY, () => {
   const loader = document.getElementById('loading-screen');

@@ -28,14 +28,7 @@ export class Zombie extends Phaser.Physics.Arcade.Sprite {
     patrolRadius: number,
     enemyBullets: Phaser.Physics.Arcade.Group,
   ) {
-    const startTex =
-      kind === 'shambler'
-        ? 'shambler-walk'
-        : kind === 'jogger'
-          ? 'jogger-run'
-          : kind === 'spitter'
-            ? 'spitter-idle'
-            : 'brute-walk';
+    const startTex = Zombie.moveTexture(scene, kind);
 
     super(scene, x, y, startTex, 0);
     this.uid = nextZombieId++;
@@ -44,15 +37,8 @@ export class Zombie extends Phaser.Physics.Arcade.Sprite {
     this.patrolRadius = patrolRadius;
     this.enemyBullets = enemyBullets;
 
-    // Slower, tougher, deadlier enemies
-    this.maxHp =
-      kind === 'shambler'
-        ? 5
-        : kind === 'jogger'
-          ? 5
-          : kind === 'spitter'
-            ? 4
-            : 13;
+    // Slower, tougher, deadlier enemies (World 2 values: see docs/world2-spec.md)
+    this.maxHp = Zombie.baseHp(kind);
     this.hp = this.maxHp;
     this.attackCooldown = Phaser.Math.Between(900, 1700);
 
@@ -60,17 +46,81 @@ export class Zombie extends Phaser.Physics.Arcade.Sprite {
     scene.physics.add.existing(this);
 
     const body = this.body as Phaser.Physics.Arcade.Body;
-    if (kind === 'brute') {
+    if (kind === 'brute' || kind === 'beanhulk') {
       body.setSize(22, 32);
       body.setOffset(9, 7);
+    } else if (kind === 'slimelet') {
+      body.setSize(10, 8);
+      body.setOffset(3, 8);
     } else {
       body.setSize(14, 24);
       body.setOffset(9, 7);
     }
     body.setCollideWorldBounds(true);
 
-    this.setDepth(kind === 'brute' ? 17 : 16);
+    this.setDepth(Zombie.isHeavy(kind) ? 17 : 16);
     this.play(startTex);
+  }
+
+  /** Heavy enemies: bigger hitstop/shake on kill, guaranteed weapon/coffee drop. */
+  public static isHeavy(kind: ZombieKind): boolean {
+    return kind === 'brute' || kind === 'beanhulk';
+  }
+
+  public static isWorld2(kind: ZombieKind): boolean {
+    return (
+      kind === 'sporeling' ||
+      kind === 'vinelasher' ||
+      kind === 'slimer' ||
+      kind === 'slimelet' ||
+      kind === 'labtrooper' ||
+      kind === 'beanhulk'
+    );
+  }
+
+  public static baseHp(kind: ZombieKind): number {
+    switch (kind) {
+      case 'shambler':
+        return 5;
+      case 'jogger':
+        return 5;
+      case 'spitter':
+        return 4;
+      case 'brute':
+        return 13;
+      case 'sporeling':
+        return 3;
+      case 'vinelasher':
+        return 7;
+      case 'slimer':
+        return 6;
+      case 'slimelet':
+        return 2;
+      case 'labtrooper':
+        return 6;
+      case 'beanhulk':
+        return 16;
+    }
+  }
+
+  /** Texture/anim key used while moving. World 2 kinds use `${kind}-move` (fallback: shambler). */
+  public static moveTexture(scene: Phaser.Scene, kind: ZombieKind): string {
+    if (kind === 'shambler') return 'shambler-walk';
+    if (kind === 'jogger') return 'jogger-run';
+    if (kind === 'spitter') return 'spitter-idle';
+    if (kind === 'brute') return 'brute-walk';
+    const key = `${kind}-move`;
+    return scene.textures.exists(key) ? key : kind === 'beanhulk' ? 'brute-walk' : 'shambler-walk';
+  }
+
+  /** Death anim key. World 2 kinds use `${kind}-death` (fallback: shambler). */
+  public static deathAnim(scene: Phaser.Scene, kind: ZombieKind): string {
+    if (kind === 'shambler') return 'shambler-death';
+    if (kind === 'jogger') return 'jogger-death';
+    if (kind === 'spitter') return 'spitter-death';
+    if (kind === 'brute') return 'brute-death';
+    const key = `${kind}-death`;
+    return scene.anims.exists(key) ? key : kind === 'beanhulk' ? 'brute-death' : 'shambler-death';
   }
 
   public updateZombie(delta: number, playerX: number, playerY: number): void {
@@ -86,7 +136,8 @@ export class Zombie extends Phaser.Physics.Arcade.Sprite {
 
     this.attackCooldown = Math.max(0, this.attackCooldown - delta);
 
-    if (this.kind === 'shambler') {
+    // STUB: World 2 kinds reuse shambler AI until the enemy agent implements them.
+    if (this.kind === 'shambler' || Zombie.isWorld2(this.kind)) {
       if (this.actionState === 'windup') {
         body.setVelocityX(0);
         this.actionTimer -= delta;
@@ -127,7 +178,7 @@ export class Zombie extends Phaser.Physics.Arcade.Sprite {
       }
       body.setVelocityX(this.dir * speed);
       this.setFlipX(this.dir > 0);
-      this.play('shambler-walk', true);
+      this.play(Zombie.moveTexture(this.scene, this.kind), true);
     } else if (this.kind === 'jogger') {
       const aggro = dist < 245;
       const speed = aggro ? 56 : 36;
@@ -300,7 +351,7 @@ export class Zombie extends Phaser.Physics.Arcade.Sprite {
     }
 
     const body = this.body as Phaser.Physics.Arcade.Body;
-    body.setVelocityX(hitFromDir * (this.kind === 'brute' ? 14 : 44));
+    body.setVelocityX(hitFromDir * (Zombie.isHeavy(this.kind) ? 14 : 44));
 
     if (this.hp <= 0) {
       this.die(combo, hitFromDir);
@@ -319,15 +370,7 @@ export class Zombie extends Phaser.Physics.Arcade.Sprite {
 
     SoundEngine.playZombieSplat(combo);
 
-    const deathAnim =
-      this.kind === 'shambler'
-        ? 'shambler-death'
-        : this.kind === 'jogger'
-          ? 'jogger-death'
-          : this.kind === 'spitter'
-            ? 'spitter-death'
-            : 'brute-death';
-    this.play(deathAnim);
+    this.play(Zombie.deathAnim(this.scene, this.kind));
 
     // Persistent crimson blood splatter painted onto the floor!
     const decal = this.scene.add
