@@ -40,7 +40,7 @@ export class MusicPlayer {
     if (wasPlaying) g.linearRampToValueAtTime(0, now + 0.24);
     else g.setValueAtTime(0, now);
     g.setValueAtTime(0, startAt - 0.01);
-    g.linearRampToValueAtTime(0.82, startAt + 0.04);
+    g.linearRampToValueAtTime(0.72, startAt + 0.04);
     this.synth.setTempo(def.bpm);
     this.nextTime = startAt;
     this.timer = window.setInterval(() => this.tick(), 25);
@@ -61,7 +61,7 @@ export class MusicPlayer {
   scheduleOffline(def: SongDef, seconds: number, startAt = 0.05): void {
     const song = compileSong(def);
     this.synth.setTempo(def.bpm);
-    this.synth.musicGain.gain.value = 0.82;
+    this.synth.musicGain.gain.value = 0.72;
     const stepDur = 60 / song.bpm / 4;
     let t = startAt;
     let i = 0;

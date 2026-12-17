@@ -3,7 +3,7 @@ import { Synth } from './Synth';
 import { MusicPlayer } from './MusicPlayer';
 import { SONGS } from './music/songs';
 import { validateSong } from './music/notation';
-import type { PadKind } from './music/types';
+import type { LeadVoice, PadKind } from './music/types';
 
 export type MusicTrack =
   | 'none'
@@ -99,24 +99,64 @@ class SoundEngineImpl {
   // ---------------------------------------------------------------------------------------------
   // SFX helpers: thin wrappers around the shared Synth, always on the SFX bus.
   // ---------------------------------------------------------------------------------------------
+
   private get s(): Synth {
     return this.synth!;
+  }
+
+  /** Random pitch/level variation: ±pct (0.05 = ±5 %). Keeps repeated sounds from sounding identical. */
+  private vary(x: number, pct = 0.05): number {
+    return x * (1 + (Math.random() * 2 - 1) * pct);
+  }
+
+  private rand(a: number, b: number): number {
+    return a + Math.random() * (b - a);
+  }
+
+  private rrCounters = new Map<string, number>();
+
+  /** Round-robin counter per sound key: returns 0..n-1 and advances, so consecutive hits cycle variants. */
+  private rr(key: string, n: number): number {
+    const next = (this.rrCounters.get(key) ?? 0) + 1;
+    this.rrCounters.set(key, next);
+    return (next - 1) % n;
   }
 
   private playPowerChord(time: number, rootFreq: number, dur: number, vol = 0.14, palmMuted = false): void {
     this.s.powerChord(time, rootFreq, dur, vol, palmMuted, 'sfx');
   }
 
-  private playMetalLead(time: number, freq: number, dur: number, vol = 0.1): void {
-    this.s.lead(time, freq, dur, vol, 'guitar', 0, 'sfx');
+  private playMetalLead(time: number, freq: number, dur: number, vol = 0.1, pan = 0): void {
+    this.s.lead(time, freq, dur, vol, 'guitar', pan, 'sfx');
   }
 
-  private synthTone(time: number, freq: number, endFreq: number, dur: number, type: OscillatorType, vol: number, filterHz?: number): void {
-    this.s.tone(time, freq, endFreq, dur, type, vol, { filter: filterHz, bus: 'sfx' });
+  /** Clean melodic voice on the SFX bus (bell / chip / synth / organ / choir). */
+  private leadSfx(time: number, freq: number, dur: number, vol: number, voice: LeadVoice, pan = 0): void {
+    this.s.lead(time, freq, dur, vol, voice, pan, 'sfx');
   }
 
-  private synthNoiseAt(time: number, dur: number, vol: number, filterType: BiquadFilterType = 'lowpass', freq = 1600): void {
-    this.s.noise(time, dur, vol, filterType, freq, { bus: 'sfx' });
+  private synthTone(
+    time: number,
+    freq: number,
+    endFreq: number,
+    dur: number,
+    type: OscillatorType,
+    vol: number,
+    filterHz?: number,
+    opts: { pan?: number; reverb?: number; attack?: number } = {},
+  ): void {
+    this.s.tone(time, freq, endFreq, dur, type, vol, { filter: filterHz, bus: 'sfx', ...opts });
+  }
+
+  private synthNoiseAt(
+    time: number,
+    dur: number,
+    vol: number,
+    filterType: BiquadFilterType = 'lowpass',
+    freq = 1600,
+    opts: { pan?: number; endFreq?: number; q?: number; reverb?: number } = {},
+  ): void {
+    this.s.noise(time, dur, vol, filterType, freq, { bus: 'sfx', ...opts });
   }
 
   private metalKick(time: number, vol = 0.24): void {
@@ -128,7 +168,7 @@ class SoundEngineImpl {
   }
 
   private metalHat(time: number, crash = false, vol = 0.055): void {
-    this.s.hat(time, crash ? 'crash' : 'closed', crash ? vol : vol, 'sfx');
+    this.s.hat(time, crash ? 'crash' : 'closed', vol, 'sfx');
   }
 
   private padVoice(time: number, freq: number, dur: number, vol: number, kind: PadKind): void {
@@ -154,15 +194,31 @@ class SoundEngineImpl {
     const t = this.now();
     if (!t) return;
     if (weapon === 'stapler') {
-      this.synthTone(t, 440, 110, 0.085, 'sawtooth', 0.13);
-      this.synthNoiseAt(t, 0.06, 0.12, 'lowpass', 2200);
+      // Metallic click + compressed-air punch + sub thump; 3 round-robin voicings for the tail.
+      const v = this.rr('stapler', 3);
+      const p = this.vary(1, 0.05);
+      this.synthNoiseAt(t, 0.022, 0.085, 'highpass', 4200 * p, { q: 1.2 }); // metallic click
+      this.synthTone(t, 470 * p, 112 * p, 0.08, 'sawtooth', 0.12, 2400); // punch
+      this.synthTone(t, 150 * p, 60 * p, 0.06, 'sine', 0.07); // air thump
+      if (v === 1) {
+        this.synthTone(t + 0.012, 1850 * p, 900 * p, 0.035, 'triangle', 0.035, 5000); // spring twang
+      } else if (v === 2) {
+        this.synthNoiseAt(t + 0.015, 0.045, 0.05, 'bandpass', 2600 * p, { endFreq: 1100 }); // spent-air hiss
+      }
+      // v === 0 stays tight and dry.
     } else if (weapon === 'spread') {
+      const p = this.vary(1, 0.04);
       this.metalKick(t, 0.22);
-      this.synthTone(t, 240, 52, 0.18, 'sawtooth', 0.18);
-      this.synthNoiseAt(t, 0.17, 0.22, 'lowpass', 1500);
+      this.synthTone(t, 240 * p, 50 * p, 0.19, 'sawtooth', 0.17, 1400);
+      this.synthNoiseAt(t, 0.17, 0.2, 'lowpass', 1500 * p, { endFreq: 380 });
+      this.synthNoiseAt(t + 0.025, 0.1, 0.07, 'bandpass', 2500, { endFreq: 1100, q: 1.3, pan: this.rand(-0.15, 0.15) }); // pellet scatter
     } else if (weapon === 'rapid') {
-      this.synthTone(t, 620, 180, 0.055, 'sawtooth', 0.11);
-      this.synthNoiseAt(t, 0.04, 0.09, 'bandpass', 2000);
+      // Alternating two timbres with pitch jitter: machine-gun chatter instead of one repeated beep.
+      const v = this.rr('rapid', 2);
+      const p = this.vary(1, 0.06);
+      this.synthTone(t, 620 * p, 180 * p, 0.052, v === 0 ? 'sawtooth' : 'square', 0.095, 3200);
+      this.synthNoiseAt(t, 0.038, 0.082, 'bandpass', v === 0 ? 2000 : 2600, { endFreq: 900, q: 1.6 });
+      this.synthTone(t, 130 * p, 70 * p, 0.048, 'sine', 0.055); // body thump
     } else if (weapon === 'flame') {
       this.playFlame();
     } else if (weapon === 'rail') {
@@ -170,151 +226,257 @@ class SoundEngineImpl {
     } else if (weapon === 'grenade') {
       this.playGrenadeLaunch();
     } else {
-      this.playMetalLead(t, 880, 0.18, 0.13);
-      this.synthTone(t, 1280, 320, 0.18, 'sawtooth', 0.14);
-      this.synthNoiseAt(t, 0.11, 0.11, 'highpass', 2600);
+      const p = this.vary(1, 0.03);
+      this.playMetalLead(t, 880 * p, 0.18, 0.13);
+      this.synthTone(t, 1280 * p, 320 * p, 0.18, 'sawtooth', 0.125, 4000);
+      this.synthTone(t + 0.02, 2200 * p, 900 * p, 0.12, 'triangle', 0.048); // energy tail
+      this.synthNoiseAt(t, 0.11, 0.1, 'highpass', 2600, { endFreq: 5200 });
     }
   }
 
   playJump(): void {
     const t = this.now();
     if (!t) return;
-    this.synthTone(t, 190, 480, 0.1, 'sawtooth', 0.08, 1800);
+    const v = this.rr('jump', 2);
+    const p = this.vary(1, 0.04);
+    this.synthTone(t, 190 * p, (v === 0 ? 480 : 520) * p, 0.1, 'sawtooth', 0.075, 1800);
+    this.synthTone(t, 95 * p, 240 * p, 0.08, 'triangle', 0.038); // sub-octave body
+    this.synthNoiseAt(t + 0.01, 0.05, 0.028, 'bandpass', 1200 * p, { endFreq: 2600 }); // cloth whoosh
   }
 
   playLand(): void {
     const t = this.now();
     if (!t) return;
-    this.synthNoiseAt(t, 0.05, 0.08, 'lowpass', 480);
+    const p = this.vary(1, 0.06);
+    const hard = this.rr('land', 3);
+    this.synthNoiseAt(t, 0.05, 0.075, 'lowpass', 480 * p, { endFreq: 180 });
+    this.synthTone(t, 105 * p, 48 * p, 0.07, 'sine', 0.055); // boot thud
+    this.synthNoiseAt(t, 0.014, hard === 2 ? 0.04 : 0.024, 'highpass', 2400 * p); // grit
   }
 
   playHit(): void {
     const t = this.now();
     if (!t) return;
-    this.synthTone(t, 210, 85, 0.055, 'sawtooth', 0.11);
-    this.synthNoiseAt(t, 0.045, 0.1, 'lowpass', 1700);
+    const v = this.rr('hit', 3);
+    const p = this.vary(1, 0.06);
+    const base = [210, 235, 190][v] * p;
+    this.synthTone(t, base, base * 0.4, 0.055, 'sawtooth', 0.105, 2600);
+    this.synthNoiseAt(t, 0.045, 0.095, 'lowpass', this.vary(1700, 0.1), { endFreq: 500 });
+    this.synthNoiseAt(t, 0.012, 0.05, 'highpass', 3600 * p); // flesh tick transient
   }
 
   playZombieSplat(combo = 1): void {
     const t = this.now();
     if (!t) return;
     const pitchBoost = Math.min(combo - 1, 8) * 28;
-    this.synthTone(t, 260, 48, 0.19, 'sawtooth', 0.16);
-    this.synthNoiseAt(t, 0.17, 0.19, 'lowpass', 900);
-    this.synthNoiseAt(t + 0.02, 0.09, 0.12, 'bandpass', 2200);
+    const v = this.rr('zsplat', 2);
+    const p = this.vary(1, 0.05);
+    // Low body thud
+    this.synthTone(t, 250 * p, 46 * p, 0.17, 'sawtooth', 0.15, 900);
+    this.synthTone(t, 120 * p, 40 * p, 0.14, 'sine', 0.105);
+    // Wet crunch + goo + bone snap
+    this.synthNoiseAt(t, 0.17, 0.175, 'lowpass', 900 * p, { endFreq: 300 });
+    this.synthNoiseAt(t + 0.015, 0.08, 0.105, 'bandpass', 2200 * p, { endFreq: 900, q: 2.5 });
+    this.synthNoiseAt(t + (v === 0 ? 0.03 : 0.045), 0.028, 0.075, 'highpass', 3400 * p); // bone crack
+    this.synthTone(t + 0.07, 320 * p, 110 * p, 0.09, 'triangle', 0.048, 1400, { pan: this.rand(-0.15, 0.15) }); // wet squelch tail
     if (combo >= 2) {
       this.playMetalLead(t + 0.03, 440 + pitchBoost, 0.1, 0.085);
+    }
+    if (combo >= 4) {
+      this.leadSfx(t + 0.05, 880 + pitchBoost, 0.07, 0.045, 'bell', 0.1); // combo sparkle
     }
   }
 
   playSpit(): void {
     const t = this.now();
     if (!t) return;
-    this.synthTone(t, 210, 480, 0.09, 'sawtooth', 0.1, 1400);
-    this.synthNoiseAt(t + 0.03, 0.07, 0.08, 'bandpass', 1200);
+    const v = this.rr('spit', 3);
+    const p = this.vary(1, 0.07);
+    const base = [210, 235, 190][v] * p;
+    this.synthTone(t, base, base * 2.3, 0.09, 'sawtooth', 0.095, 1400);
+    this.synthNoiseAt(t + 0.02, 0.08, 0.075, 'bandpass', 1100 * p, {
+      endFreq: 2200,
+      q: 1.5,
+      pan: v === 1 ? -0.12 : v === 2 ? 0.12 : 0,
+    });
   }
 
   playPlayerHurt(): void {
     const t = this.now();
     if (!t) return;
+    const p = this.vary(1, 0.04);
     this.metalKick(t, 0.24);
-    this.synthTone(t, 220, 58, 0.25, 'sawtooth', 0.18);
-    this.synthNoiseAt(t, 0.18, 0.17, 'lowpass', 780);
+    this.synthTone(t, 220 * p, 58 * p, 0.25, 'sawtooth', 0.165, 780);
+    this.leadSfx(t + 0.005, 132 * p, 0.17, 0.085, 'choir'); // grunt-like formant
+    this.synthNoiseAt(t, 0.18, 0.16, 'lowpass', 780 * p, { endFreq: 240 });
+    this.synthNoiseAt(t, 0.025, 0.065, 'highpass', 3000 * p); // sharp slap transient
   }
 
   playPickup(isWeapon = false): void {
     const t = this.now();
     if (!t) return;
     if (isWeapon) {
-      this.playPowerChord(t, N.E3, 0.11, 0.16);
-      this.playPowerChord(t + 0.09, N.G3, 0.11, 0.16);
-      this.playPowerChord(t + 0.18, N.A3, 0.18, 0.18);
+      // Quick E-minor riff: chugging E-G-A power chords under a rising bell motif E5-G5-B5.
+      this.playPowerChord(t, N.E3, 0.1, 0.16);
+      this.playPowerChord(t + 0.085, N.G3, 0.1, 0.16);
+      this.playPowerChord(t + 0.17, N.A3, 0.2, 0.18);
+      this.leadSfx(t, N.E5, 0.09, 0.075, 'bell', -0.12);
+      this.leadSfx(t + 0.085, N.G5, 0.09, 0.075, 'bell', 0.12);
+      this.leadSfx(t + 0.17, N.B5, 0.16, 0.085, 'bell');
+      this.metalHat(t + 0.17, true, 0.07);
     } else {
-      this.synthTone(t, 440, 660, 0.09, 'triangle', 0.12);
-      this.synthTone(t + 0.08, 660, 880, 0.14, 'triangle', 0.12);
+      // Three-note rising E5-G5-B5 blip with a bell sparkle on top.
+      const p = this.vary(1, 0.03);
+      this.synthTone(t, N.E5 * p, N.G5 * p, 0.075, 'triangle', 0.12);
+      this.synthTone(t + 0.065, N.G5 * p, N.B5 * p, 0.13, 'triangle', 0.115);
+      this.leadSfx(t + 0.1, N.B5 * p, 0.12, 0.05, 'bell', 0.1);
     }
   }
 
   playCheckpoint(): void {
     const t = this.now();
     if (!t) return;
+    // Rising fifth + octave motif: E5 - B5 - E5' over E-B-E power chords, crash on the last note.
     this.playPowerChord(t, N.E3, 0.1, 0.14);
-    this.playPowerChord(t + 0.1, N.B3, 0.14, 0.15);
-    this.playMetalLead(t + 0.2, N.E5, 0.22, 0.11);
+    this.playPowerChord(t + 0.1, N.B3, 0.13, 0.15);
+    this.playPowerChord(t + 0.2, N.E4, 0.2, 0.16);
+    this.leadSfx(t, N.E5, 0.1, 0.07, 'bell', -0.12);
+    this.leadSfx(t + 0.1, N.B5, 0.14, 0.075, 'bell', 0.12);
+    this.playMetalLead(t + 0.2, N.E5 * 2, 0.24, 0.105);
+    this.leadSfx(t + 0.2, N.B5, 0.2, 0.05, 'bell');
+    this.metalHat(t + 0.2, true, 0.085);
   }
 
   playBossRev(): void {
     const t = this.now();
     if (!t) return;
-    this.synthTone(t, 62, 230, 0.36, 'sawtooth', 0.18);
-    this.synthTone(t + 0.1, 88, 290, 0.32, 'sawtooth', 0.14);
-    this.synthNoiseAt(t, 0.38, 0.16, 'bandpass', 950);
+    const p = this.vary(1, 0.02);
+    this.synthTone(t, 62 * p, 230 * p, 0.36, 'sawtooth', 0.17, 700, { pan: -0.2 }); // engine rising, left
+    this.synthTone(t + 0.1, 88 * p, 290 * p, 0.32, 'sawtooth', 0.13, 900, { pan: 0.2 }); // second rotor, right
+    this.synthTone(t + 0.2, 44 * p, 90 * p, 0.3, 'square', 0.07, 300); // sub growl
+    this.synthNoiseAt(t, 0.38, 0.15, 'bandpass', 950, { endFreq: 2100, q: 1.4, reverb: 0.12 }); // revving hiss
   }
 
   playBossLaser(): void {
     const t = this.now();
     if (!t) return;
-    this.synthTone(t, 920, 180, 0.55, 'sawtooth', 0.18);
-    this.synthTone(t, 460, 120, 0.55, 'square', 0.12);
-    this.synthNoiseAt(t, 0.5, 0.18, 'bandpass', 1800);
+    const p = this.vary(1, 0.03);
+    this.synthTone(t, 920 * p, 180 * p, 0.55, 'sawtooth', 0.17, 4200, { reverb: 0.15 });
+    this.synthTone(t, 460 * p, 120 * p, 0.55, 'square', 0.115, 2400);
+    this.synthTone(t, 1840 * p, 300 * p, 0.18, 'triangle', 0.048); // high shimmer
+    this.synthNoiseAt(t, 0.5, 0.17, 'bandpass', 1800, { endFreq: 420, q: 2.2 }); // beam hiss falling
   }
 
   playBossThrow(): void {
     const t = this.now();
     if (!t) return;
-    this.synthTone(t, 380, 160, 0.13, 'sawtooth', 0.12, 1600);
+    const p = this.vary(1, 0.06);
+    this.synthTone(t, 380 * p, 160 * p, 0.13, 'sawtooth', 0.115, 1600);
+    this.synthNoiseAt(t, 0.11, 0.068, 'bandpass', 900 * p, { endFreq: 2400, q: 1.5, pan: this.rand(-0.15, 0.15) }); // grab-whoosh
   }
 
   playShockwave(): void {
     const t = this.now();
     if (!t) return;
     this.metalKick(t, 0.28);
-    this.synthTone(t, 120, 32, 0.34, 'sawtooth', 0.19);
-    this.synthNoiseAt(t, 0.28, 0.22, 'lowpass', 580);
+    this.synthTone(t, 120, 32, 0.34, 'sawtooth', 0.18, 500, { reverb: 0.18 });
+    this.synthNoiseAt(t, 0.28, 0.2, 'lowpass', 580, { endFreq: 140, reverb: 0.15 });
+    this.synthNoiseAt(t + 0.02, 0.12, 0.085, 'bandpass', 1500, { endFreq: 300, q: 1.3 }); // debris crunch
+    this.metalTom(t + 0.03, 90, 0.13, 0.28);
   }
 
   playExplosion(big = false): void {
     const t = this.now();
     if (!t) return;
+    const p = this.vary(1, big ? 0.04 : 0.06);
+    const pan = this.rand(-0.12, 0.12);
+    // Crack transient -> body -> boom -> debris -> rumble tail.
+    this.synthNoiseAt(t, 0.035, big ? 0.17 : 0.13, 'highpass', 2800 * p, { pan }); // crack
+    this.synthNoiseAt(t, big ? 0.45 : 0.28, big ? 0.23 : 0.17, 'lowpass', big ? 820 * p : 680 * p, { endFreq: 120, pan }); // body
     this.metalKick(t, big ? 0.3 : 0.22);
-    this.synthNoiseAt(t, big ? 0.45 : 0.28, big ? 0.26 : 0.19, 'lowpass', big ? 820 : 680);
-    this.synthTone(t, big ? 125 : 150, 24, big ? 0.4 : 0.26, 'sawtooth', big ? 0.2 : 0.15);
+    this.synthTone(t, (big ? 125 : 150) * p, 24, big ? 0.4 : 0.26, 'sawtooth', big ? 0.18 : 0.13, 600); // drop
+    if (big) this.synthTone(t + 0.01, 70, 22, 0.6, 'sine', 0.15); // sub
+    this.synthNoiseAt(t + 0.07, big ? 0.35 : 0.2, big ? 0.09 : 0.062, 'bandpass', 1700, { endFreq: 420, q: 1.4, pan: -pan }); // debris
+    this.synthNoiseAt(t + 0.18, big ? 0.45 : 0.24, big ? 0.055 : 0.04, 'highpass', 3800, { endFreq: 1600, pan }); // falling shrapnel
+    this.synthNoiseAt(t + 0.08, big ? 0.85 : 0.45, big ? 0.11 : 0.065, 'lowpass', 180, { reverb: big ? 0.25 : 0.12 }); // rumble tail
   }
 
   playTypeBlip(high = false): void {
     const t = this.now();
     if (!t) return;
-    this.synthTone(t, high ? 540 : 320, high ? 480 : 280, 0.028, 'sawtooth', 0.04, 1800);
+    const v = this.rr('blip', 4);
+    const p = this.vary(1, 0.035);
+    const f = (high ? 540 : 320) * p * [1, 0.97, 1.04, 0.95][v];
+    this.synthTone(t, f, f * 0.87, 0.028, v % 2 === 0 ? 'sawtooth' : 'square', 0.04, 1800);
+    if (v === 3) this.synthNoiseAt(t, 0.01, 0.02, 'highpass', 5000); // tiny key click
   }
 
   playMenuClick(): void {
     const t = this.now();
     if (!t) return;
-    this.synthTone(t, 440, 660, 0.055, 'sawtooth', 0.08, 2200);
+    const v = this.rr('click', 3);
+    const p = this.vary(1, 0.05);
+    this.synthTone(t, 440 * p, (v === 1 ? 700 : 660) * p, 0.05, v === 2 ? 'triangle' : 'sawtooth', 0.075, 2200);
+    this.synthNoiseAt(t, 0.012, 0.045, 'highpass', 4200 * p); // crisp UI tick
+    if (v === 1) this.synthTone(t + 0.035, 880 * p, 1320 * p, 0.045, 'triangle', 0.038); // confirm chirp
   }
 
   playUnlockFanfare(): void {
     const t = this.now();
     if (!t) return;
-    this.playPowerChord(t, N.D2, 0.14, 0.18);
-    this.playPowerChord(t + 0.14, N.G2, 0.14, 0.18);
-    this.playPowerChord(t + 0.28, N.A2, 0.28, 0.2);
-    this.playMetalLead(t + 0.28, N.D5, 0.3, 0.12);
+    // bVII - bIII - IV - V - I in E minor: D - G - A - B - E, with a five-note bell/guitar lead on top.
+    const beat = 0.13;
+    const chords = [N.D2, N.G2, N.A2, N.B2, N.E3];
+    const lead: Array<[number, number, number]> = [
+      [0, N.D5, 0.11],
+      [beat, N.G5, 0.11],
+      [beat * 2, N.A5, 0.11],
+      [beat * 3, N.B5, 0.16],
+      [beat * 4, N.E5 * 2, 0.42],
+    ];
+    chords.forEach((root, i) => {
+      const last = i === chords.length - 1;
+      this.playPowerChord(t + i * beat, root, last ? 0.42 : 0.12, last ? 0.2 : 0.18);
+    });
+    for (const [off, freq, dur] of lead) {
+      this.playMetalLead(t + off, freq, dur, 0.115);
+      this.leadSfx(t + off, freq * 2, dur * 0.7, 0.035, 'bell', 0.12);
+    }
+    this.metalKick(t, 0.22);
+    this.metalKick(t + beat * 2, 0.22);
+    this.metalKick(t + beat * 4, 0.28);
+    this.metalSnare(t + beat * 3, 0.15);
+    this.metalHat(t + beat * 4, true, 0.1);
   }
 
   playVictory(): void {
     const t = this.now();
     if (!t) return;
-    this.playPowerChord(t, N.E2, 0.18, 0.2);
-    this.playPowerChord(t + 0.18, N.G2, 0.18, 0.2);
-    this.playPowerChord(t + 0.36, N.A2, 0.18, 0.2);
-    this.playPowerChord(t + 0.54, N.B2, 0.22, 0.22);
+    // E-minor anthem: E - G - A - B - E with a singable lead hook, bell doubling and a tom fill into the final chord.
+    const lead: Array<[number, number, number]> = [
+      [0.0, N.E5, 0.16],
+      [0.18, N.G5, 0.16],
+      [0.36, N.A5, 0.16],
+      [0.54, N.B5, 0.18],
+      [0.74, N.E5 * 2, 0.5],
+    ];
+    this.playPowerChord(t, N.E2, 0.17, 0.2);
+    this.playPowerChord(t + 0.18, N.G2, 0.17, 0.2);
+    this.playPowerChord(t + 0.36, N.A2, 0.17, 0.2);
+    this.playPowerChord(t + 0.54, N.B2, 0.2, 0.22);
     this.playPowerChord(t + 0.78, N.E3, 0.55, 0.24);
+    for (const [off, freq, dur] of lead) {
+      this.playMetalLead(t + off, freq, dur, 0.125);
+      this.leadSfx(t + off, freq, dur * 0.8, 0.04, 'bell', 0.12);
+    }
     this.metalKick(t, 0.25);
     this.metalKick(t + 0.36, 0.25);
     this.metalKick(t + 0.78, 0.3);
+    this.metalSnare(t + 0.54, 0.16);
+    this.metalTom(t + 0.64, 150, 0.15, 0.15);
+    this.metalTom(t + 0.72, 120, 0.17, 0.17);
     this.metalHat(t + 0.78, true, 0.12);
-    this.playMetalLead(t + 0.78, N.E5, 0.55, 0.14);
+    this.leadSfx(t + 0.78, N.E5 * 2, 0.55, 0.06, 'bell'); // sparkle doubles the final note
   }
 
 
@@ -327,33 +489,38 @@ class SoundEngineImpl {
   playFlame(): void {
     const t = this.now();
     if (!t) return;
-    // Short, cheap and quiet so ~18 overlapping calls per second fuse into one roaring cone without clipping.
+    // Cheap (max 3 voices) and quiet so ~18 overlapping calls per second fuse into one roaring cone.
+    // The filter sweeps down over each burst so the cone reads as a fluttering puff, not static hiss.
     const j = Math.random();
-    this.synthNoiseAt(t, 0.062, 0.17 + j * 0.04, 'bandpass', 520 + j * 420);
-    this.synthTone(t, 118 + j * 24, 62, 0.06, 'sawtooth', 0.065, 420);
-    if (j > 0.72) this.synthNoiseAt(t, 0.028, 0.06, 'highpass', 3200); // random crackle
+    const p = 1 + (Math.random() - 0.5) * 0.1;
+    this.synthNoiseAt(t, 0.062, 0.16 + j * 0.04, 'bandpass', (520 + j * 420) * p, { endFreq: (240 + j * 180) * p, q: 1.1 });
+    this.synthTone(t, (118 + j * 24) * p, 62, 0.06, 'sawtooth', 0.06, 420);
+    if (j > 0.72) this.synthNoiseAt(t, 0.026, 0.055, 'highpass', 3200); // random crackle
   }
 
   /** Bean railgun: charged crack + long zap. */
   playRailgun(): void {
     const t = this.now();
     if (!t) return;
-    this.synthNoiseAt(t, 0.055, 0.26, 'highpass', 3000); // whip crack
-    this.synthTone(t, 150, 28, 0.4, 'sine', 0.24); // sub boom
-    this.synthTone(t, 2600, 130, 0.42, 'sawtooth', 0.15, 5200); // falling zap
-    this.synthTone(t, 760, 90, 0.36, 'square', 0.11, 2600); // body
-    this.synthTone(t + 0.015, 2200, 420, 0.2, 'triangle', 0.055); // ring
+    const p = this.vary(1, 0.03);
+    this.synthNoiseAt(t, 0.055, 0.25, 'highpass', 3000 * p, { endFreq: 6500 }); // whip crack
+    this.synthTone(t, 150 * p, 28, 0.4, 'sine', 0.23); // sub boom
+    this.synthTone(t, 2600 * p, 130 * p, 0.42, 'sawtooth', 0.14, 5200); // falling zap
+    this.synthTone(t, 760 * p, 90 * p, 0.36, 'square', 0.105, 2600); // body
+    this.synthTone(t + 0.015, 2200 * p, 420 * p, 0.2, 'triangle', 0.05); // ring
+    this.synthNoiseAt(t + 0.04, 0.34, 0.072, 'bandpass', 3600, { endFreq: 700, q: 2.5, reverb: 0.2 }); // sizzling tail
   }
 
   /** Mocha grenade launcher: hollow 'thoonk'. */
   playGrenadeLaunch(): void {
     const t = this.now();
     if (!t) return;
-    this.synthTone(t, 205, 52, 0.17, 'sine', 0.24); // hollow thoomp
-    this.synthTone(t, 158, 70, 0.15, 'triangle', 0.16);
-    this.synthNoiseAt(t, 0.09, 0.11, 'bandpass', 380);
-    this.synthTone(t, 330, 240, 0.045, 'square', 0.07, 1100); // shell clunk
-    this.synthNoiseAt(t + 0.02, 0.05, 0.05, 'highpass', 2400);
+    const p = this.vary(1, 0.05);
+    this.synthTone(t, 205 * p, 52 * p, 0.17, 'sine', 0.23); // hollow thoomp
+    this.synthTone(t, 158 * p, 70 * p, 0.15, 'triangle', 0.15);
+    this.synthNoiseAt(t, 0.09, 0.105, 'bandpass', 380 * p, { endFreq: 620, q: 1.2 }); // tube air
+    this.synthTone(t, 330 * p, 240 * p, 0.045, 'square', 0.065, 1100); // shell clunk
+    this.synthNoiseAt(t + 0.02, 0.05, 0.048, 'highpass', 2400 * p, { pan: this.rand(-0.1, 0.1) });
   }
 
   /** Slime / toxic mutant death: wet squelch. */
@@ -361,12 +528,18 @@ class SoundEngineImpl {
     const t = this.now();
     if (!t) return;
     const boost = Math.min(Math.max(combo - 1, 0), 8) * 22;
-    this.synthTone(t, 330 + boost, 62, 0.17, 'sine', 0.15); // wet drop
-    this.synthTone(t, 170 + boost * 0.5, 54, 0.13, 'triangle', 0.1);
-    this.synthNoiseAt(t, 0.14, 0.12, 'bandpass', 720); // squelch
-    this.synthNoiseAt(t + 0.03, 0.09, 0.08, 'bandpass', 1650); // goo
-    this.synthTone(t + 0.06, 230 + boost, 430 + boost, 0.055, 'sine', 0.07); // bubble blip
-    this.synthTone(t + 0.115, 180 + boost, 320 + boost, 0.045, 'sine', 0.05);
+    const v = this.rr('slime', 2);
+    const p = this.vary(1, 0.05);
+    this.synthTone(t, (330 + boost) * p, 62 * p, 0.17, 'sine', 0.14); // wet drop
+    this.synthTone(t, (170 + boost * 0.5) * p, 54 * p, 0.13, 'triangle', 0.095);
+    this.synthNoiseAt(t, 0.14, 0.115, 'bandpass', 720 * p, { endFreq: 380, q: 1.4 }); // squelch
+    this.synthNoiseAt(t + 0.03, 0.09, 0.075, 'bandpass', (v === 0 ? 1650 : 1950) * p, {
+      endFreq: 900,
+      q: 1.2,
+      pan: v === 0 ? -0.1 : 0.1,
+    }); // goo
+    this.synthTone(t + 0.06, (230 + boost) * p, (430 + boost) * p, 0.055, 'sine', 0.065); // bubble blip
+    this.synthTone(t + 0.115, (180 + boost) * p, (320 + boost) * p, 0.045, 'sine', 0.048);
     if (combo >= 2) this.playMetalLead(t + 0.04, 400 + boost, 0.085, 0.07);
   }
 
@@ -374,111 +547,129 @@ class SoundEngineImpl {
   playSporeBurst(): void {
     const t = this.now();
     if (!t) return;
-    this.synthTone(t, 150, 52, 0.2, 'sine', 0.14); // soft thump
-    this.synthNoiseAt(t, 0.24, 0.15, 'lowpass', 620); // puff
-    this.synthNoiseAt(t + 0.02, 0.3, 0.075, 'bandpass', 2700); // hiss
-    this.synthNoiseAt(t + 0.07, 0.16, 0.05, 'highpass', 5200); // spore sizzle
+    const p = this.vary(1, 0.06);
+    const pan = this.rand(-0.15, 0.15);
+    this.synthTone(t, 150 * p, 52, 0.2, 'sine', 0.13); // soft thump
+    this.synthNoiseAt(t, 0.24, 0.14, 'lowpass', 620 * p, { endFreq: 260, pan }); // puff
+    this.synthNoiseAt(t + 0.02, 0.3, 0.07, 'bandpass', 2700 * p, { endFreq: 4200, q: 1.5, pan }); // hiss rising
+    this.synthNoiseAt(t + 0.07, 0.16, 0.045, 'highpass', 5200 * p, { pan: -pan }); // spore sizzle
   }
 
   /** Lab trooper plasma rifle shot. */
   playPlasmaShot(): void {
     const t = this.now();
     if (!t) return;
-    this.synthTone(t, 1500, 230, 0.12, 'square', 0.1, 3200); // pew
-    this.synthTone(t, 760, 130, 0.11, 'sawtooth', 0.09, 2000); // body
-    this.synthTone(t + 0.01, 2100, 900, 0.06, 'triangle', 0.05); // energy tail
-    this.synthNoiseAt(t, 0.05, 0.07, 'bandpass', 2500);
+    const v = this.rr('plasma', 2);
+    const p = this.vary(1, 0.05);
+    const pan = v === 0 ? -0.1 : 0.1;
+    this.synthTone(t, 1500 * p, 230 * p, 0.12, 'square', 0.095, 3200, { pan }); // pew
+    this.synthTone(t, 760 * p, 130 * p, 0.11, 'sawtooth', 0.085, 2000, { pan }); // body
+    this.synthTone(t + 0.01, 2100 * p, 900 * p, 0.06, 'triangle', 0.047, undefined, { pan }); // energy tail
+    this.synthNoiseAt(t, 0.05, 0.065, 'bandpass', 2500 * p, { endFreq: 1100, pan });
   }
 
   /** Vine lasher whip crack. */
   playVineWhip(): void {
     const t = this.now();
     if (!t) return;
-    this.synthNoiseAt(t, 0.055, 0.1, 'bandpass', 1500); // swish
+    const p = this.vary(1, 0.06);
+    const dir = this.rr('whip', 2) === 0 ? -0.18 : 0.18;
+    this.synthNoiseAt(t, 0.055, 0.095, 'bandpass', 1300, { endFreq: 3000, q: 1.6, pan: dir }); // swish
     const hit = t + 0.05;
-    this.synthNoiseAt(hit, 0.032, 0.23, 'highpass', 4300); // crack!
-    this.synthTone(hit, 1900, 480, 0.055, 'sawtooth', 0.085, 5200);
-    this.synthTone(hit, 165, 58, 0.09, 'triangle', 0.11); // thwack body
+    this.synthNoiseAt(hit, 0.032, 0.22, 'highpass', 4300 * p, { pan: -dir }); // crack!
+    this.synthTone(hit, 1900 * p, 480 * p, 0.055, 'sawtooth', 0.08, 5200, { pan: -dir });
+    this.synthTone(hit, 165 * p, 58 * p, 0.09, 'triangle', 0.105); // thwack body
   }
 
   /** Lab alarm klaxon blip (ambient 'alarm' effect, boss warnings). */
   playAlarm(): void {
     const t = this.now();
     if (!t) return;
-    this.synthTone(t, 610, 770, 0.17, 'square', 0.075, 2100); // hi-klaxon
-    this.synthTone(t + 0.18, 770, 610, 0.17, 'square', 0.075, 2100); // lo-klaxon
-    this.synthTone(t, 1520, 1930, 0.17, 'sawtooth', 0.028, 3600); // overtone edge
-    this.synthTone(t + 0.18, 1930, 1520, 0.17, 'sawtooth', 0.028, 3600);
+    const p = this.vary(1, 0.015);
+    this.synthTone(t, 610 * p, 770 * p, 0.17, 'square', 0.072, 2100, { reverb: 0.08 }); // hi-klaxon
+    this.synthTone(t + 0.18, 770 * p, 610 * p, 0.17, 'square', 0.072, 2100, { reverb: 0.08 }); // lo-klaxon
+    this.synthTone(t, 1520 * p, 1930 * p, 0.17, 'sawtooth', 0.027, 3600); // overtone edge
+    this.synthTone(t + 0.18, 1930 * p, 1520 * p, 0.17, 'sawtooth', 0.027, 3600);
   }
 
   /** Hydra roar (world 2 final boss phase changes / intro). */
   playHydraRoar(): void {
     const t = this.now();
     if (!t) return;
+    const p = this.vary(1, 0.03);
     this.metalKick(t, 0.26);
-    // Layered growl: chest, throat saw, sub rumble
-    this.synthTone(t, 96, 40, 1.05, 'sawtooth', 0.18, 680);
-    this.synthTone(t + 0.03, 134, 54, 0.88, 'sawtooth', 0.125, 920);
-    this.synthTone(t, 62, 36, 1.15, 'square', 0.1, 380);
-    // Throat flutter: rasping shrieks sagging in pitch
-    this.synthTone(t + 0.08, 230, 88, 0.24, 'sawtooth', 0.07, 1300);
-    this.synthTone(t + 0.24, 205, 76, 0.26, 'sawtooth', 0.065, 1200);
-    this.synthTone(t + 0.42, 172, 62, 0.3, 'sawtooth', 0.06, 1050);
-    // Air / spit noise
-    this.synthNoiseAt(t, 0.95, 0.16, 'bandpass', 440);
-    this.synthNoiseAt(t + 0.12, 0.55, 0.055, 'highpass', 1900);
+    // Layered growl: chest, throat saw, sub rumble — left/right for a wide head.
+    this.synthTone(t, 96 * p, 40, 1.05, 'sawtooth', 0.17, 680, { pan: -0.12, reverb: 0.25 });
+    this.synthTone(t + 0.03, 134 * p, 54, 0.88, 'sawtooth', 0.12, 920, { pan: 0.12, reverb: 0.2 });
+    this.synthTone(t, 62 * p, 36, 1.15, 'square', 0.1, 380);
+    // Throat flutter: rasping shrieks sagging in pitch, bouncing side to side.
+    this.synthTone(t + 0.08, 230 * p, 88, 0.24, 'sawtooth', 0.068, 1300, { pan: -0.18 });
+    this.synthTone(t + 0.24, 205 * p, 76, 0.26, 'sawtooth', 0.062, 1200, { pan: 0.18 });
+    this.synthTone(t + 0.42, 172 * p, 62, 0.3, 'sawtooth', 0.058, 1050, { pan: -0.1 });
+    // Air / spit noise with a dying breath tail.
+    this.synthNoiseAt(t, 0.95, 0.15, 'bandpass', 440, { endFreq: 180, q: 1.2, reverb: 0.22 });
+    this.synthNoiseAt(t + 0.12, 0.55, 0.052, 'highpass', 1900, { endFreq: 900, pan: 0.15 });
+    this.synthNoiseAt(t + 0.5, 0.5, 0.06, 'lowpass', 320, { endFreq: 120, reverb: 0.15 });
   }
 
   /** Deep cinematic impact: boss intro slam, level title card, huge explosions. */
   playBigImpact(): void {
     const t = this.now();
     if (!t) return;
+    const p = this.vary(1, 0.03);
     this.metalKick(t, 0.3);
-    this.synthTone(t, 125, 24, 0.85, 'sine', 0.26); // sub drop
-    this.synthTone(t, 92, 30, 0.5, 'sawtooth', 0.16, 520);
-    this.synthTone(t, 290, 58, 0.22, 'triangle', 0.13); // metal slam
-    this.synthNoiseAt(t, 0.24, 0.13, 'lowpass', 2400); // crunch transient
-    this.synthNoiseAt(t, 0.65, 0.21, 'lowpass', 460); // boom
-    this.synthNoiseAt(t + 0.1, 0.9, 0.11, 'lowpass', 150); // rumble tail
+    this.synthTone(t, 125 * p, 24, 0.85, 'sine', 0.25, undefined, { reverb: 0.28 }); // sub drop
+    this.synthTone(t, 92 * p, 30, 0.5, 'sawtooth', 0.155, 520, { reverb: 0.2 });
+    this.synthTone(t, 290 * p, 58, 0.22, 'triangle', 0.125); // metal slam
+    this.synthNoiseAt(t, 0.24, 0.125, 'lowpass', 2400, { endFreq: 500 }); // crunch transient
+    this.synthNoiseAt(t + 0.02, 0.65, 0.2, 'lowpass', 460, { endFreq: 110, reverb: 0.25 }); // boom
+    this.synthNoiseAt(t + 0.1, 0.9, 0.105, 'lowpass', 150, { endFreq: 70, reverb: 0.15 }); // rumble tail
+    this.metalAnvil(t + 0.01, 0.045); // metallic ring for title-card hits
   }
 
   /** Rising whoosh for slow-motion / cinematic moments. */
   playWhoosh(): void {
     const t = this.now();
     if (!t) return;
-    this.synthTone(t, 80, 540, 0.34, 'sawtooth', 0.04, 900); // rising wind pitch
-    this.synthNoiseAt(t, 0.16, 0.1, 'bandpass', 520);
-    this.synthNoiseAt(t + 0.1, 0.16, 0.14, 'bandpass', 1150);
-    this.synthNoiseAt(t + 0.2, 0.18, 0.18, 'bandpass', 2400);
-    this.synthNoiseAt(t + 0.29, 0.12, 0.11, 'highpass', 4200); // airy peak
-    this.synthTone(t + 0.36, 145, 46, 0.2, 'sine', 0.15); // soft landing thump
+    // Layers pan gradually left -> right so the sweep travels across the stereo field.
+    this.synthTone(t, 80, 540, 0.34, 'sawtooth', 0.038, 900, { pan: -0.1 }); // rising wind pitch
+    this.synthNoiseAt(t, 0.16, 0.095, 'bandpass', 520, { endFreq: 900, q: 1.2, pan: -0.18 });
+    this.synthNoiseAt(t + 0.1, 0.16, 0.13, 'bandpass', 1150, { endFreq: 1900, q: 1.3, pan: -0.05 });
+    this.synthNoiseAt(t + 0.2, 0.18, 0.17, 'bandpass', 2400, { endFreq: 3600, q: 1.3, pan: 0.1 });
+    this.synthNoiseAt(t + 0.29, 0.12, 0.105, 'highpass', 4200, { endFreq: 6200, pan: 0.2 }); // airy peak
+    this.synthTone(t + 0.36, 145, 46, 0.2, 'sine', 0.14); // soft landing thump
   }
 
   /** Thunder crack for 'lightning' ambient. */
   playThunder(): void {
     const t = this.now();
     if (!t) return;
-    this.synthNoiseAt(t, 0.07, 0.24, 'highpass', 1900); // crack
-    this.synthNoiseAt(t, 0.16, 0.2, 'lowpass', 5200); // flash snap
-    this.synthTone(t, 82, 26, 0.8, 'sine', 0.19); // sub
-    this.synthNoiseAt(t + 0.05, 0.7, 0.16, 'lowpass', 190); // rolling rumble 1
-    this.synthNoiseAt(t + 0.3, 0.9, 0.12, 'lowpass', 140); // rolling rumble 2
-    this.synthNoiseAt(t + 0.62, 1.05, 0.085, 'lowpass', 110); // far tail
+    const p = this.vary(1, 0.08);
+    const pan = this.rand(-0.15, 0.15);
+    this.synthNoiseAt(t, 0.07, 0.22, 'highpass', 1900 * p, { pan }); // crack
+    this.synthNoiseAt(t, 0.16, 0.185, 'lowpass', 5200, { endFreq: 1800, pan }); // flash snap
+    this.synthNoiseAt(t + 0.012, 0.05, 0.09, 'bandpass', 3600 * p, { pan: -pan }); // secondary crackle
+    this.synthTone(t, 82 * p, 26, 0.8, 'sine', 0.185); // sub
+    this.synthNoiseAt(t + 0.05, 0.7, 0.155, 'lowpass', 190, { endFreq: 90, pan: pan * 0.6, reverb: 0.2 }); // rolling rumble 1
+    this.synthNoiseAt(t + 0.3, 0.9, 0.115, 'lowpass', 140, { endFreq: 70, pan: -pan * 0.5, reverb: 0.25 }); // rolling rumble 2
+    this.synthNoiseAt(t + 0.62, 1.05, 0.08, 'lowpass', 110, { endFreq: 60, reverb: 0.3 }); // far tail
   }
 
   /** Short glassy shatter (lab tanks, specimen jars, shields). */
   playShatter(): void {
     const t = this.now();
     if (!t) return;
-    this.synthNoiseAt(t, 0.05, 0.13, 'highpass', 4800); // burst
-    this.synthNoiseAt(t, 0.2, 0.09, 'highpass', 5600); // spray
-    this.synthTone(t, 3400, 1900, 0.07, 'sawtooth', 0.04, 6200);
-    // Glass shards: ringing pings falling in pitch
-    this.synthTone(t + 0.01, 2650, 2350, 0.14, 'sine', 0.04);
-    this.synthTone(t + 0.045, 3350, 2900, 0.12, 'sine', 0.036);
-    this.synthTone(t + 0.085, 2380, 2050, 0.13, 'sine', 0.032);
-    this.synthTone(t + 0.13, 3900, 3300, 0.1, 'triangle', 0.026);
-    this.synthNoiseAt(t + 0.1, 0.18, 0.045, 'highpass', 6800); // tinkling tail
+    const p = this.vary(1, 0.06);
+    const pan = this.rand(-0.15, 0.15);
+    this.synthNoiseAt(t, 0.05, 0.125, 'highpass', 4800 * p, { pan: -pan * 0.5 }); // burst
+    this.synthNoiseAt(t, 0.2, 0.085, 'highpass', 5600, { endFreq: 3800 }); // spray
+    this.synthTone(t, 3400 * p, 1900 * p, 0.07, 'sawtooth', 0.038, 6200);
+    // Glass shards: ringing pings falling in pitch, random pitches + alternating pan.
+    this.synthTone(t + 0.01, this.rand(2400, 2900), this.rand(2100, 2500), 0.14, 'sine', 0.038, undefined, { pan });
+    this.synthTone(t + 0.045, this.rand(3100, 3600), this.rand(2700, 3100), 0.12, 'sine', 0.034, undefined, { pan: -pan });
+    this.synthTone(t + 0.085, this.rand(2200, 2700), this.rand(1800, 2200), 0.13, 'sine', 0.03, undefined, { pan });
+    this.synthTone(t + 0.13, this.rand(3500, 4200), this.rand(3000, 3500), 0.1, 'triangle', 0.025, undefined, { pan: -pan });
+    this.synthNoiseAt(t + 0.1, 0.18, 0.04, 'highpass', 6800, { endFreq: 5200 }); // tinkling tail
   }
 
   /** Combo-frenzy sting when a combo tier is reached (tier 1-3). */
@@ -489,12 +680,16 @@ class SoundEngineImpl {
       this.playPowerChord(t, N.E3, 0.1, 0.15);
       this.playPowerChord(t + 0.085, N.B3, 0.14, 0.16);
       this.playMetalLead(t + 0.085, N.E5, 0.18, 0.1);
+      this.leadSfx(t + 0.085, N.B5, 0.14, 0.045, 'bell', 0.12);
+      this.metalHat(t + 0.085, false, 0.045);
     } else if (tier === 2) {
       this.playPowerChord(t, N.E3, 0.09, 0.16);
       this.playPowerChord(t + 0.075, N.G3, 0.09, 0.16);
       this.playPowerChord(t + 0.15, N.B3, 0.18, 0.18);
       this.playMetalLead(t + 0.15, N.B5, 0.22, 0.1);
       this.playMetalLead(t + 0.15, N.E5, 0.22, 0.075);
+      this.leadSfx(t + 0.15, N.E5 * 2, 0.18, 0.045, 'bell', 0.12);
+      this.metalSnare(t + 0.15, 0.12);
       this.metalHat(t + 0.15, true, 0.09);
     } else {
       this.metalKick(t, 0.25);
@@ -505,7 +700,11 @@ class SoundEngineImpl {
       this.playPowerChord(t + 0.28, N.E4, 0.3, 0.2);
       this.playMetalLead(t + 0.28, N.B5, 0.32, 0.11);
       this.playMetalLead(t + 0.28, N.E5, 0.32, 0.085);
+      this.leadSfx(t + 0.28, N.B5 * 2, 0.26, 0.045, 'bell', 0.12);
       this.metalKick(t + 0.28, 0.28);
+      this.metalTom(t + 0.14, 165, 0.14, 0.14);
+      this.metalTom(t + 0.21, 130, 0.15, 0.15);
+      this.metalSnare(t + 0.28, 0.14);
       this.metalHat(t + 0.28, true, 0.12);
     }
   }
@@ -518,35 +717,39 @@ class SoundEngineImpl {
   playBean(): void {
     const t = this.now();
     if (!t) return;
-    // Tiny coin-like ping: quick triangle blip up + a breath of high sine shimmer.
-    const bend = 1 + (Math.random() * 0.06 - 0.03); // slight random detune so spammed rows feel musical
-    this.synthTone(t, 1046 * bend, 1396 * bend, 0.045, 'triangle', 0.085);
-    this.synthTone(t + 0.012, 1568 * bend, 2093 * bend, 0.055, 'sine', 0.045);
-    this.synthNoiseAt(t, 0.018, 0.03, 'highpass', 6200);
+    // Tiny coin-like ping: quick triangle blip up + a breath of high sine shimmer + air tick.
+    // Collecting a row cycles E-minor colours (unison / G / A) so it plays like a little scale.
+    const bend = 1 + (Math.random() * 0.06 - 0.03);
+    const v = this.rr('bean', 3);
+    const f = 1046 * bend * [1, 1.122, 1.189][v];
+    this.synthTone(t, f, f * 1.335, 0.045, 'triangle', 0.085);
+    this.synthTone(t + 0.012, f * 1.5, f * 1.9, 0.05, 'sine', 0.042);
+    this.synthNoiseAt(t, 0.016, 0.028, 'highpass', 6200);
   }
 
   /** Golden Mug found: sparkling rising arpeggio (E-major) with a bell tail. */
   playMug(): void {
     const t = this.now();
     if (!t) return;
+    // E-major arpeggio E5-Ab5-B5-E6-Ab6 bouncing left/right, guitar punch, bell tail.
     const notes = [N.E5, N.Ab5, N.B5, N.E5 * 2, N.Ab5 * 2];
     notes.forEach((freq, i) => {
-      const at = t + i * 0.065;
-      this.synthTone(at, freq, freq, 0.16, 'triangle', 0.12);
-      this.synthTone(at, freq * 2, freq * 2, 0.09, 'sine', 0.05);
+      const at = t + i * 0.06;
+      const pan = i % 2 === 0 ? -0.14 : 0.14;
+      this.synthTone(at, freq, freq, 0.16, 'triangle', 0.115, undefined, { pan });
+      this.leadSfx(at, freq * 2, 0.14, 0.05, 'bell', pan);
     });
-    // Shimmering sparkle tail + gold power-chord punch underneath.
     this.playPowerChord(t + 0.2, N.E3, 0.2, 0.13);
     this.playMetalLead(t + 0.26, N.E5 * 2, 0.3, 0.09);
     this.metalHat(t + 0.26, true, 0.09);
-    this.synthNoiseAt(t + 0.04, 0.26, 0.05, 'highpass', 5200);
+    this.synthNoiseAt(t + 0.04, 0.26, 0.05, 'highpass', 5200, { endFreq: 7200 }); // shimmer
   }
 
   /** Extra life (1-UP item or 100 beans): triumphant heavy-metal lick. */
   playOneUp(): void {
     const t = this.now();
     if (!t) return;
-    // Rising E-major fanfare on the distorted guitar + lead melody on top.
+    // Rising E-major fanfare on the distorted guitar + lead melody on top, doubled by bells.
     this.playPowerChord(t, N.E2, 0.13, 0.19);
     this.playPowerChord(t + 0.12, N.B2, 0.13, 0.19);
     this.playPowerChord(t + 0.24, N.E3, 0.13, 0.2);
@@ -559,11 +762,17 @@ class SoundEngineImpl {
       [0.36, N.E5 * 2, 0.14],
       [0.5, N.B5 * 1.5, 0.38],
     ];
-    for (const [off, freq, dur] of lead) this.playMetalLead(t + off, freq, dur, 0.12);
+    for (const [off, freq, dur] of lead) {
+      this.playMetalLead(t + off, freq, dur, 0.12);
+      this.leadSfx(t + off, freq, dur * 0.85, 0.04, 'bell', off < 0.3 ? -0.12 : 0.12);
+    }
+    this.playMetalLead(t + 0.5, N.E5 * 2, 0.38, 0.07); // harmony under the last note
     this.metalKick(t, 0.24);
     this.metalKick(t + 0.24, 0.24);
     this.metalKick(t + 0.5, 0.3);
     this.metalSnare(t + 0.36, 0.16);
+    this.metalTom(t + 0.42, 150, 0.14, 0.13);
+    this.metalTom(t + 0.46, 120, 0.15, 0.14);
     this.metalHat(t + 0.5, true, 0.11);
   }
 
@@ -571,31 +780,36 @@ class SoundEngineImpl {
   playLifeLost(): void {
     const t = this.now();
     if (!t) return;
-    // Falling detuned power chords + sinking sub sweep.
+    // Falling E-minor power chords (E - D - C - B) with a descending lead line and sinking sub sweep.
     this.playPowerChord(t, N.E3, 0.2, 0.2);
     this.playPowerChord(t + 0.16, N.D3, 0.2, 0.2);
     this.playPowerChord(t + 0.32, N.C3, 0.24, 0.21);
     this.playPowerChord(t + 0.54, N.B2, 0.46, 0.22, true);
-    this.synthTone(t, 330, 55, 0.95, 'sawtooth', 0.17, 620);
-    this.synthTone(t + 0.02, 165, 41, 0.95, 'square', 0.1, 420);
+    this.playMetalLead(t, N.E4, 0.18, 0.09);
+    this.playMetalLead(t + 0.16, N.D4, 0.18, 0.09);
+    this.playMetalLead(t + 0.32, N.C4, 0.22, 0.095);
+    this.playMetalLead(t + 0.54, N.B3, 0.46, 0.1);
+    this.synthTone(t, 330, 55, 0.95, 'sawtooth', 0.165, 620, { reverb: 0.15 });
+    this.synthTone(t + 0.02, 165, 41, 0.95, 'square', 0.095, 420);
     this.metalKick(t, 0.26);
     this.metalTom(t + 0.32, 140, 0.22, 0.26);
     this.metalTom(t + 0.54, 110, 0.24, 0.34);
-    this.synthNoiseAt(t + 0.5, 0.42, 0.14, 'lowpass', 520);
+    this.metalSnare(t + 0.54, 0.14);
+    this.synthNoiseAt(t + 0.5, 0.42, 0.135, 'lowpass', 520, { endFreq: 180, reverb: 0.2 });
   }
 
   /** Game over: heavy slow doom sting (long, dark, final). */
   playGameOver(): void {
     const t = this.now();
     if (!t) return;
-    // Slow three-chord doom cadence: Dm -> C -> low Bb (distorted, palm-muted feel on the first two).
+    // Slow three-chord doom cadence: Dm -> C -> low Bb (the first two palm-muted for a chugging death march).
     this.playPowerChord(t, N.D2, 0.46, 0.24);
     this.playPowerChord(t + 0.46, N.C2, 0.46, 0.24);
     this.playPowerChord(t + 0.92, N.Bb1, 1.6, 0.28);
     this.playPowerChord(t + 0.92, N.Bb2 * 0.5, 1.6, 0.12);
     // Deep doom pad + sub drop underneath the final chord.
-    this.padVoice(t + 0.92, N.Bb1, 1.6, 0.16, 'doom');
-    this.synthTone(t, 110, 28, 2.4, 'sawtooth', 0.18, 320);
+    this.padVoice(t + 0.92, N.Bb1, 1.6, 0.15, 'doom');
+    this.synthTone(t, 110, 28, 2.4, 'sawtooth', 0.17, 320, { reverb: 0.22 });
     // Slow, crushing drums.
     this.metalKick(t, 0.3);
     this.metalKick(t + 0.46, 0.3);
@@ -604,14 +818,16 @@ class SoundEngineImpl {
     this.metalTom(t + 1.1, 96, 0.26, 0.36);
     this.metalSnare(t + 1.24, 0.18);
     this.metalHat(t + 1.24, true, 0.12);
-    // Descending lead wail on top.
+    // Descending lead wail + funeral bell toll on the final chord.
     const wail: Array<[number, number, number]> = [
       [0.0, N.D4, 0.4],
       [0.46, N.C4, 0.4],
       [0.92, N.Bb3, 1.4],
     ];
     for (const [off, freq, dur] of wail) this.playMetalLead(t + off, freq, dur, 0.1);
-    this.synthNoiseAt(t + 0.92, 1.5, 0.12, 'lowpass', 400);
+    this.leadSfx(t + 0.92, N.Bb3, 1.5, 0.05, 'bell');
+    this.metalAnvil(t + 0.92, 0.04);
+    this.synthNoiseAt(t + 0.92, 1.5, 0.115, 'lowpass', 400, { endFreq: 120, reverb: 0.25 });
   }
 
   // ---------------------------------------------------------------------------------------------

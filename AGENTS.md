@@ -69,7 +69,9 @@ Pushing changes to the workflow file requires a `gh` token with the `workflow` s
 | `src/entities/MiniBoss.ts` | 5 mini-boss behavior variants |
 | `src/entities/BossDoomMech.ts` | Three-phase final-boss state machine |
 | `src/art/SpriteGenerator.ts`, `TileGenerator.ts`, `palette.ts` | Procedural pixel art and the shared palette |
-| `src/audio/SoundEngine.ts` | Synthesized music (one long track per level plus map/menu) and SFX, separate SFX and music mutes |
+| `src/audio/SoundEngine.ts` | Public audio API: all SFX, music start/stop, separate SFX and music mutes |
+| `src/audio/Synth.ts`, `MusicPlayer.ts` | Web Audio voices (guitar amp, bass, leads, pads, drums, reverb/delay) and the locked-BPM step sequencer |
+| `src/audio/music/` | Song format (`types.ts`, `notation.ts`), shared drum `grooves.ts`, one file per song in `songs/`. Guide: `docs/sound-engine-v2-spec.md`; check with `npm run songs:check` |
 | `src/systems/SaveManager.ts` | Progress, stats, language, audio and touch settings |
 | `src/systems/InputManager.ts` | Keyboard, multitouch, and gamepad (Xbox) input with rumble |
 | `src/systems/Fullscreen.ts` | Fullscreen helpers |
