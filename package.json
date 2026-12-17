@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview --host"
+    "preview": "vite preview --host",
+    "songs:check": "esbuild scripts/check-songs.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/check-songs.mjs && node node_modules/.cache/check-songs.mjs"
   },
   "dependencies": {
     "phaser": "^3.88.2"
