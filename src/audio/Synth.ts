@@ -159,7 +159,7 @@ export class Synth {
   private buildGuitarAmp(dest: AudioNode, wide: boolean): WaveShaperNode {
     const ctx = this.ctx;
     const shaper = ctx.createWaveShaper();
-    shaper.curve = makeDistortionCurve(110);
+    shaper.curve = makeDistortionCurve(55); // hard-rock crunch rather than full metal gain
     shaper.oversample = '2x';
     const ghp = ctx.createBiquadFilter();
     ghp.type = 'highpass';
@@ -168,13 +168,13 @@ export class Synth {
     scoop.type = 'peaking';
     scoop.frequency.value = 720;
     scoop.Q.value = 0.9;
-    scoop.gain.value = -5;
+    scoop.gain.value = -2; // less 'scooped metal' mids, more rock body
     const cab = ctx.createBiquadFilter();
     cab.type = 'lowpass';
-    cab.frequency.value = 3600;
+    cab.frequency.value = 3100;
     cab.Q.value = 1.1;
     const gOut = ctx.createGain();
-    gOut.gain.value = 0.36;
+    gOut.gain.value = 0.3;
     shaper.connect(ghp);
     ghp.connect(scoop);
     scoop.connect(cab);
@@ -200,7 +200,7 @@ export class Synth {
   private buildLeadDist(dest: AudioNode): WaveShaperNode {
     const ctx = this.ctx;
     const shaper = ctx.createWaveShaper();
-    shaper.curve = makeDistortionCurve(45);
+    shaper.curve = makeDistortionCurve(28); // singing overdrive lead
     shaper.oversample = '2x';
     const cab = ctx.createBiquadFilter();
     cab.type = 'lowpass';
@@ -334,7 +334,7 @@ export class Synth {
     });
     if (palmMuted) {
       // a thump of low-end makes chugs feel tight and heavy
-      this.tone(time, root * 2, root, 0.05, 'sine', vol * 0.5, { bus });
+      this.tone(time, root * 2, root, 0.05, 'sine', vol * 0.35, { bus });
     }
   }
 
@@ -674,7 +674,7 @@ export class Synth {
     f.frequency.value = 3800;
     f.Q.value = 1.2;
     const cg = ctx.createGain();
-    cg.gain.setValueAtTime(vol * 0.5, time);
+    cg.gain.setValueAtTime(vol * 0.35, time);
     cg.gain.exponentialRampToValueAtTime(0.001, time + 0.014);
     src.connect(f);
     f.connect(cg);

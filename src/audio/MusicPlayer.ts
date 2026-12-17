@@ -3,7 +3,7 @@ import type { Synth } from './Synth';
 import { compileSong, type CompiledSong, type CompiledStep } from './music/notation';
 import type { SongDef } from './music/types';
 
-const LEAD_VOL: Record<string, number> = { guitar: 0.085, chip: 0.1, brass: 0.09, pluck: 0.08, synth: 0.085, organ: 0.07, bell: 0.075, choir: 0.05 };
+const LEAD_VOL: Record<string, number> = { guitar: 0.09, chip: 0.11, brass: 0.1, pluck: 0.09, synth: 0.09, organ: 0.078, bell: 0.08, choir: 0.055 };
 const PERC_TOMS = { h: 196, m: 140, l: 98 } as const;
 const TOM_PAN = { h: -0.3, m: 0, l: 0.3 } as const;
 
@@ -105,9 +105,9 @@ export class MusicPlayer {
 
     if (st.guitar) {
       const g = st.guitar;
-      if (g.kind === 'chug') s.powerChord(t, g.freq, sd * 0.9, 0.12 * e * hum(), true);
+      if (g.kind === 'chug') s.powerChord(t, g.freq, sd * 0.9, 0.095 * e * hum(), true);
       else if (g.kind === 'open') s.powerChord(t, g.freq, Math.max(sd * 1.1, g.steps * sd * 0.96), 0.14 * e, false);
-      else s.pinchHarmonic(t, g.freq, g.steps * sd, 0.06 * e);
+      else s.pinchHarmonic(t, g.freq, g.steps * sd, 0.04 * e);
     }
     if (st.bass) s.bass(t, st.bass.freq, Math.max(sd * 0.9, st.bass.steps * sd * 0.92), 0.15 * e);
 
