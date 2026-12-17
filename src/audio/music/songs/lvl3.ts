@@ -5,6 +5,9 @@
 // Form: intro (synth hook, quiet) -> verse (industrial chug, synth answers) -> pre (twin guitar rise) -> chorus
 //   (organ hook + 3rd) -> verse2 (organ hook over the verse groove) -> chorus2 (synth hook + guitar counter)
 //   -> breakdown (half-time, big organ) -> solo -> final chorus (organ hook an octave up, loudest).
+// Round 2: bouncy root/octave/fifth bass with thirds on the Dm bars and c/n walk-ups in verse, pre, chorus; brass
+//   call-&-response stabs in the verse gaps; organ HOOK in verse2 now the only melody; chorus2 = brass hook with a
+//   marimba (pluck) tag in its new bar-4 gap (bright 2# = F# lift).
 import type { Section, SongDef } from '../types';
 
 // Chords for the hook: '0 0 0 5' (Dm Dm Dm Bb). A A' A B, answer resolves to degree 0.
@@ -14,17 +17,47 @@ const HOOK =
   '0 - - - 3 2 0 - 4 - - - 2 - 0 - ' +
   '5 - 4 - 2 - 0 - 2 - - - 0 - - - ';
 
-// Counter-melody for the second chorus (chords '0 0 0 5'): slow open intervals under the hook.
-const COUNTER =
-  '4 - - - - - 2 - 4 - - - 7 - 4 - ' +
-  '4 - - - - - 2 - 7 - - - 4 - 2 - ' +
-  '4 - - - - - 2 - 4 - - - 7 - 4 - ' +
-  '5 - - - - - 2 - 5 - - - 7 - 9 - ';
+// Round 2: bouncier HOOK variant for chorus2 — same notes, but the last tonic is staccato (4-step gap at the end of
+// bar 4) so the pluck can answer.
+const HOOK_BNC =
+  '0 - - - 3 2 0 - 4 - - - 2 - 0 - ' +
+  '0 - - - 3 2 0 - 4 - - - 5 - 4 - ' +
+  '0 - - - 3 2 0 - 4 - - - 2 - 0 - ' +
+  '5 - 4 - 2 - 0 - 2 - - - 0 . . . ';
+
+// Round 2: brass answers to the verse synth lead, only in the gaps (bars 1-4/6-7 steps 4-7, bar 5 steps 12-15).
+// Chords: Dm Dm Bb C Dm Dm Bb C.
+const VERSE_ANS =
+  '. . . . 4 - 3 - . . . . . . . . ' +
+  '. . . . 4 - 3 - . . . . . . . . ' +
+  '. . . . 5 - 7 - . . . . . . . . ' +
+  '. . . . 6 - 8 - . . . . . . . . ' +
+  '. . . . . . . . . . . . 4 - 3 - ' +
+  '. . . . 3 - 2 - . . . . . . . . ' +
+  '. . . . 5 - 7 - . . . . . . . . ' +
+  '. . . . . . . . . . . . . . . . ';
+
+// Round 2: marimba tag answering the brass hook in its bar-4 gap (steps 13-15). The raised third 2# (F# over Dm) makes
+// the last answer land on a bright D-major tonic — the single Nintendo-bright moment of the track.
+const CHORUS_TAG =
+  '. . . . . . . . . . . . . . . . ' +
+  '. . . . . . . . . . . . . . . . ' +
+  '. . . . . . . . . . . . . . . . ' +
+  '. . . . . . . . . . . . . 2# - 0 ';
 
 const verse: Section = {
   chords: '0 0 5 6 0 0 5 6',
   riff: 'x.x.x.x.o---x-x-',
-  bass: 'r.r.r.r.r---r.r-',
+  // 8-bar bass: third (t) on the Dm bars, plain root/fifth on the Bb and C bars, c/n walk-up in every bar.
+  bass:
+    'r.o.t.o.r.f.r.cn' +
+    'r.o.t.o.r.f.r.cn' +
+    'r.o.r.f.r.o.r.cn' +
+    'r.o.r.f.r.o.r.cn' +
+    'r.o.t.o.r.f.r.cn' +
+    'r.o.t.o.r.f.r.cn' +
+    'r.o.r.f.r.o.r.cn' +
+    'r.o.r.f.r.o.r.cn',
   lead:
     '. . . . . . . . 4 - 2 - 0 . . . ' +
     '. . . . . . . . 7 - 4 - 2 . . . ' +
@@ -35,6 +68,8 @@ const verse: Section = {
     '. . . . . . . . 5 - 7 - 9 - 7 - ' +
     '. . 6 . 7 . 8 . 10 . 8 . 6 . 5 . ',
   leadVoice: 'synth',
+  counter: VERSE_ANS,
+  counterVoice: 'brass',
   drums: 'industrial',
   fill: 'fillStop',
   pad: 'organ',
@@ -44,7 +79,12 @@ const verse: Section = {
 const chorus: Section = {
   chords: '0 0 0 5 0 0 0 5',
   riff: 'o---o---x-o-x-o-',
-  bass: 'r---r---r-r-r-r-',
+  // 4-bar bass: t = F on the Dm bars, plain on the Bb bar.
+  bass:
+    'r.o.t.o.r.f.r.cn' +
+    'r.o.t.o.r.f.r.cn' +
+    'r.o.t.o.r.f.r.cn' +
+    'r.o.r.f.r.o.r.n.',
   lead: HOOK,
   leadVoice: 'organ',
   harmony: 2,
@@ -75,7 +115,7 @@ export const lvl3: SongDef = {
     pre: {
       chords: '3 5 6 6',
       riff: 'o---o-x-o---o-x-',
-      bass: 'r---r-r-r---r-r-',
+      bass: 'r.o.r.f.r.o.r.cn',
       lead:
         '3 - - - 5 - - - 7 - - - 5 - 3 - ' +
         '5 - - - 7 - - - 9 - - - 7 - 5 - ' +
@@ -89,10 +129,11 @@ export const lvl3: SongDef = {
       energy: 1,
     },
     chorus,
+    // Hook #2: organ HOOK over the verse groove (no synth lead -> the hook is the only melody).
     verse2: {
+      ...verse,
       chords: '0 0 0 5 0 0 0 5',
-      riff: verse.riff,
-      bass: verse.bass,
+      lead: undefined,
       counter: HOOK,
       counterVoice: 'organ',
       drums: 'industrial',
@@ -100,14 +141,15 @@ export const lvl3: SongDef = {
       pad: 'organ',
       energy: 0.96,
     },
+    // Second chorus: brass hook (no harmony) + pluck tag answering in the new bar-4 gap.
     chorus2: {
       chords: '0 0 0 5',
       riff: chorus.riff,
       bass: chorus.bass,
-      lead: HOOK,
-      leadVoice: 'synth',
-      counter: COUNTER,
-      counterVoice: 'guitar',
+      lead: HOOK_BNC,
+      leadVoice: 'brass',
+      counter: CHORUS_TAG,
+      counterVoice: 'pluck',
       drums: 'stomp',
       fill: 'fillFlam',
       energy: 1.12,

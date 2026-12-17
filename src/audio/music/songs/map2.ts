@@ -1,7 +1,9 @@
 // MAP 2 — WORLD-2 OVERWORLD. Ominous jungle doom, E phrygian, 100 BPM (locked). Tribal percussion + doom pad.
 // Mood: slow, heavy, watchful — a swamp temple map theme.
 // Hook: 4 bars (A A' A B), syncopated with a rest on the 2nd 16th, E-B leap, answer climbs to the octave; b2 (F) is the phrygian colour.
-// Form: intro(bell) -> verse -> pre -> chorus(organ+third) -> breakdown -> verse2(bell counter) -> chorus2 -> solo -> pre -> chorus2.
+// Form: intro(pluck) -> verse -> pre -> chorus(organ+third) -> breakdown -> verse2(brass counter) -> chorus2 -> solo -> pre -> chorus2.
+// Round 2: bell replaced by marimba pluck (intro/verse answers) and brass stabs (verse2, chorus2 fanfare with a bright 2# lift);
+// bouncy bass with r/o jumps, n/c walk-ups and t colour on verse/pre/chorus.
 import type { Groove, Section, SongDef } from '../types';
 
 const HOOK =
@@ -29,12 +31,23 @@ const doomChug: Groove = {
 const verse: Section = {
   chords: '0 1 0 0',
   riff: 'x..o..x.x..o..x.',
+  bass:
+    'r.o.r.o.r.o.r.n.' +
+    'r.o.r.o.r.f.r.c.' +
+    'r.o.r.o.r.t.r.o.' +
+    'r.o.r.f.r.o.r.n.',
   lead:
     '. . . . . . . . . . . . . . . . ' +
     '. . . . . . . . 1 - 2 - 3 - 1 - ' +
     '. . . . . . . . 4 - 3 - 1 - 0 . ' +
     '. . . . . . . . 0 - 1 - 0 - - . ',
+  counter:
+    '0 . 4 . 0 . 4 . 3 . 2 . 0 . 2 . ' +
+    '1 . 5 . 1 . 3 . . . . . . . . . ' +
+    '0 . 4 . 2 . 4 . . . . . . . . . ' +
+    '0 . 4 . 0 . 4 . . . . . . . . 2 ',
   leadVoice: 'guitar',
+  counterVoice: 'pluck',
   drums: 'tribal',
   fill: 'fillSnare',
   perc: 'tribal',
@@ -44,6 +57,11 @@ const verse: Section = {
 const pre: Section = {
   chords: '5 6 1 0',
   riff: 'o---x---o---x---',
+  bass:
+    'r.f.r.o.r.f.r.n.' +
+    'r.o.r.f.r.o.r.n.' +
+    'r.o.r.f.r.o.r.c.' +
+    'r.o.r.f.r.o.r.o.',
   lead:
     '5 - - - - - 7 - - - - - 9 - - - ' +
     '6 - - - - - 8 - - - - - 10 - - - ' +
@@ -57,9 +75,21 @@ const pre: Section = {
   energy: 0.82,
 };
 
+// Brass fanfare answering the hook's rest on the 2nd 16th; bar 4 lifts to the major third (2#).
+const CHORUS_ANSWER =
+  '. 2 4 . . . . . . 4 . . . . 3 2 ' +
+  '. 1 3 . . . . . . 5 . . . . 4 3 ' +
+  '. 2 4 . . . . . . 4 . . . . 3 2 ' +
+  '. 4 . 2# . 4 . 0 . 0 - - . . . .';
+
 const chorus: Section = {
   chords: '0 1 0 0',
   riff: 'o--o--o-o--o--o-',
+  bass:
+    'r.o.r.o.r.o.r.n.' +
+    'r.f.r.o.r.f.r.n.' +
+    'r.o.r.o.r.o.r.o.' +
+    'r.f.r.o.r.f.r.n.',
   lead: HOOK,
   leadVoice: 'organ',
   harmony: 2,
@@ -79,7 +109,7 @@ export const map2: SongDef = {
       chords: '0 1 0 0',
       riff: 'x---x---x---x---',
       lead: HOOK,
-      leadVoice: 'bell',
+      leadVoice: 'pluck',
       drums: jungleIntro,
       fill: 'fillToms',
       pad: 'doom',
@@ -88,10 +118,19 @@ export const map2: SongDef = {
       energy: 0.8,
     },
     verse,
-    verse2: { ...verse, counter: HOOK, counterVoice: 'bell', energy: 0.95 },
+    verse2: {
+      ...verse,
+      counter:
+        '. . 4 - . . 4 - . . 3 - 2 - . . ' +
+        '. . 1 - . 3 - . . . . . . . . . ' +
+        '. . 4 - . . 4 - . . . . . . . . ' +
+        '. . 4 - . 0 - . . . . . . . . 2 ',
+      counterVoice: 'brass',
+      energy: 0.95,
+    },
     pre,
     chorus,
-    chorus2: { ...chorus, harmony: undefined, counter: HOOK, counterVoice: 'bell', counterOctave: 1, energy: 1.15 },
+    chorus2: { ...chorus, harmony: undefined, counter: CHORUS_ANSWER, counterVoice: 'brass', counterOctave: 1, energy: 1.15 },
     breakdown: {
       chords: '0 0 1 0',
       riff: 'x.x..x.x.x..x.h.',

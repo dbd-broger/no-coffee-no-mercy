@@ -239,9 +239,11 @@ class SoundEngineImpl {
     if (!t) return;
     const v = this.rr('jump', 2);
     const p = this.vary(1, 0.04);
-    this.synthTone(t, 190 * p, (v === 0 ? 480 : 520) * p, 0.1, 'sawtooth', 0.075, 1800);
-    this.synthTone(t, 95 * p, 240 * p, 0.08, 'triangle', 0.038); // sub-octave body
-    this.synthNoiseAt(t + 0.01, 0.05, 0.028, 'bandpass', 1200 * p, { endFreq: 2600 }); // cloth whoosh
+    const end = (v === 0 ? 480 : 520) * p;
+    this.synthTone(t, 190 * p, end, 0.1, 'sawtooth', 0.055, 1500); // warm filtered body
+    this.synthTone(t, 190 * p, end, 0.1, 'triangle', 0.05, 2600); // rounded attack
+    this.synthTone(t, 95 * p, 240 * p, 0.08, 'sine', 0.048); // sub-octave body
+    this.synthNoiseAt(t + 0.01, 0.05, 0.026, 'bandpass', 1200 * p, { endFreq: 2600 }); // cloth whoosh
   }
 
   playLand(): void {
@@ -323,13 +325,15 @@ class SoundEngineImpl {
       this.leadSfx(t, N.E5, 0.09, 0.075, 'bell', -0.12);
       this.leadSfx(t + 0.085, N.G5, 0.09, 0.075, 'bell', 0.12);
       this.leadSfx(t + 0.17, N.B5, 0.16, 0.085, 'bell');
+      this.leadSfx(t + 0.17, N.B5, 0.18, 0.06, 'brass'); // brass punch on the final stab
       this.metalHat(t + 0.17, true, 0.07);
     } else {
-      // Three-note rising E5-G5-B5 blip with a bell sparkle on top.
+      // Warm pluck pair rising a fifth (E5 -> B5) with a glassy bell sparkle on top.
       const p = this.vary(1, 0.03);
-      this.synthTone(t, N.E5 * p, N.G5 * p, 0.075, 'triangle', 0.12);
-      this.synthTone(t + 0.065, N.G5 * p, N.B5 * p, 0.13, 'triangle', 0.115);
-      this.leadSfx(t + 0.1, N.B5 * p, 0.12, 0.05, 'bell', 0.1);
+      this.leadSfx(t, N.E5 * p, 0.06, 0.105, 'pluck', -0.1);
+      this.leadSfx(t + 0.058, N.B5 * p, 0.075, 0.105, 'pluck', 0.1);
+      this.leadSfx(t + 0.058, N.B5 * p * 2, 0.12, 0.04, 'bell', 0.05);
+      this.synthNoiseAt(t, 0.018, 0.02, 'highpass', 6200);
     }
   }
 
@@ -340,10 +344,11 @@ class SoundEngineImpl {
     this.playPowerChord(t, N.E3, 0.1, 0.14);
     this.playPowerChord(t + 0.1, N.B3, 0.13, 0.15);
     this.playPowerChord(t + 0.2, N.E4, 0.2, 0.16);
-    this.leadSfx(t, N.E5, 0.1, 0.07, 'bell', -0.12);
-    this.leadSfx(t + 0.1, N.B5, 0.14, 0.075, 'bell', 0.12);
+    this.leadSfx(t, N.E5, 0.11, 0.115, 'brass', -0.1);
+    this.leadSfx(t + 0.1, N.B5, 0.14, 0.125, 'brass', 0.1);
     this.playMetalLead(t + 0.2, N.E5 * 2, 0.24, 0.105);
-    this.leadSfx(t + 0.2, N.B5, 0.2, 0.05, 'bell');
+    this.leadSfx(t + 0.2, N.B5, 0.24, 0.13, 'brass', 0.05);
+    this.leadSfx(t + 0.2, N.B5 * 2, 0.2, 0.04, 'bell', -0.08);
     this.metalHat(t + 0.2, true, 0.085);
   }
 
@@ -407,8 +412,10 @@ class SoundEngineImpl {
     const v = this.rr('blip', 4);
     const p = this.vary(1, 0.035);
     const f = (high ? 540 : 320) * p * [1, 0.97, 1.04, 0.95][v];
-    this.synthTone(t, f, f * 0.87, 0.028, v % 2 === 0 ? 'sawtooth' : 'square', 0.04, 1800);
-    if (v === 3) this.synthNoiseAt(t, 0.01, 0.02, 'highpass', 5000); // tiny key click
+    // Soft sine/triangle blip (no raw square) with a warm 2nd harmonic.
+    this.synthTone(t, f, f * 0.9, 0.03, v % 2 === 0 ? 'triangle' : 'sine', 0.05, 2400);
+    this.synthTone(t, f * 2, f * 1.8, 0.022, 'sine', 0.022, 4200);
+    if (v === 3) this.synthNoiseAt(t, 0.01, 0.018, 'highpass', 5000); // tiny key click
   }
 
   playMenuClick(): void {
@@ -416,9 +423,17 @@ class SoundEngineImpl {
     if (!t) return;
     const v = this.rr('click', 3);
     const p = this.vary(1, 0.05);
-    this.synthTone(t, 440 * p, (v === 1 ? 700 : 660) * p, 0.05, v === 2 ? 'triangle' : 'sawtooth', 0.075, 2200);
-    this.synthNoiseAt(t, 0.012, 0.045, 'highpass', 4200 * p); // crisp UI tick
-    if (v === 1) this.synthTone(t + 0.035, 880 * p, 1320 * p, 0.045, 'triangle', 0.038); // confirm chirp
+    // Rounded UI blip: filtered triangle body + glassy sine octave (no raw saw/square), soft air tick.
+    const end = (v === 1 ? 700 : 660) * p;
+    if (v === 2) {
+      this.synthTone(t, 520 * p, 780 * p, 0.055, 'triangle', 0.07, 2400);
+      this.synthTone(t, 1040 * p, 1560 * p, 0.042, 'sine', 0.032, 4200);
+    } else {
+      this.synthTone(t, 440 * p, end, 0.052, 'triangle', 0.075, 2400);
+      this.synthTone(t, 880 * p, end * 2, 0.042, 'sine', 0.03, 4200);
+    }
+    this.synthNoiseAt(t, 0.012, 0.038, 'highpass', 4200 * p); // crisp UI tick
+    if (v === 1) this.leadSfx(t + 0.035, 1175 * p, 0.07, 0.055, 'pluck', 0.06); // confirm chirp
   }
 
   playUnlockFanfare(): void {
@@ -439,8 +454,9 @@ class SoundEngineImpl {
       this.playPowerChord(t + i * beat, root, last ? 0.42 : 0.12, last ? 0.2 : 0.18);
     });
     for (const [off, freq, dur] of lead) {
-      this.playMetalLead(t + off, freq, dur, 0.115);
-      this.leadSfx(t + off, freq * 2, dur * 0.7, 0.035, 'bell', 0.12);
+      this.playMetalLead(t + off, freq, dur, 0.095);
+      this.leadSfx(t + off, freq, dur, 0.11, 'brass'); // modern fanfare brass on top of the guitar
+      this.leadSfx(t + off, freq * 2, dur * 0.7, 0.032, 'bell', 0.12);
     }
     this.metalKick(t, 0.22);
     this.metalKick(t + beat * 2, 0.22);
@@ -466,9 +482,11 @@ class SoundEngineImpl {
     this.playPowerChord(t + 0.54, N.B2, 0.2, 0.22);
     this.playPowerChord(t + 0.78, N.E3, 0.55, 0.24);
     for (const [off, freq, dur] of lead) {
-      this.playMetalLead(t + off, freq, dur, 0.125);
-      this.leadSfx(t + off, freq, dur * 0.8, 0.04, 'bell', 0.12);
+      this.playMetalLead(t + off, freq, dur, 0.105);
+      this.leadSfx(t + off, freq, dur, 0.12, 'brass'); // brass anthem line doubling the guitar
+      this.leadSfx(t + off, freq, dur * 0.8, 0.036, 'bell', 0.12);
     }
+    this.leadSfx(t + 0.78, N.B4, 0.55, 0.1, 'brass', -0.1); // sustained brass fifth under the final chord
     this.metalKick(t, 0.25);
     this.metalKick(t + 0.36, 0.25);
     this.metalKick(t + 0.78, 0.3);
@@ -586,10 +604,12 @@ class SoundEngineImpl {
     const t = this.now();
     if (!t) return;
     const p = this.vary(1, 0.015);
-    this.synthTone(t, 610 * p, 770 * p, 0.17, 'square', 0.072, 2100, { reverb: 0.08 }); // hi-klaxon
-    this.synthTone(t + 0.18, 770 * p, 610 * p, 0.17, 'square', 0.072, 2100, { reverb: 0.08 }); // lo-klaxon
-    this.synthTone(t, 1520 * p, 1930 * p, 0.17, 'sawtooth', 0.027, 3600); // overtone edge
-    this.synthTone(t + 0.18, 1930 * p, 1520 * p, 0.17, 'sawtooth', 0.027, 3600);
+    // Two-tone klaxon with a rounded filtered saw+triangle body instead of a raw square.
+    for (const [off, lo, hi] of [[0, 610, 770], [0.18, 770, 610]] as Array<[number, number, number]>) {
+      this.synthTone(t + off, lo * p, hi * p, 0.17, 'sawtooth', 0.042, 1600, { reverb: 0.08 }); // warmth
+      this.synthTone(t + off, lo * p, hi * p, 0.17, 'triangle', 0.062, 3000, { reverb: 0.08 }); // body
+      this.synthTone(t + off, lo * 2 * p, hi * 2 * p, 0.17, 'sawtooth', 0.022, 3400); // overtone edge
+    }
   }
 
   /** Hydra roar (world 2 final boss phase changes / intro). */
@@ -680,6 +700,7 @@ class SoundEngineImpl {
       this.playPowerChord(t, N.E3, 0.1, 0.15);
       this.playPowerChord(t + 0.085, N.B3, 0.14, 0.16);
       this.playMetalLead(t + 0.085, N.E5, 0.18, 0.1);
+      this.leadSfx(t + 0.085, N.E5, 0.18, 0.1, 'brass', -0.06);
       this.leadSfx(t + 0.085, N.B5, 0.14, 0.045, 'bell', 0.12);
       this.metalHat(t + 0.085, false, 0.045);
     } else if (tier === 2) {
@@ -688,6 +709,8 @@ class SoundEngineImpl {
       this.playPowerChord(t + 0.15, N.B3, 0.18, 0.18);
       this.playMetalLead(t + 0.15, N.B5, 0.22, 0.1);
       this.playMetalLead(t + 0.15, N.E5, 0.22, 0.075);
+      this.leadSfx(t + 0.15, N.B5, 0.22, 0.105, 'brass', -0.06);
+      this.leadSfx(t + 0.15, N.E5, 0.22, 0.075, 'brass', 0.08);
       this.leadSfx(t + 0.15, N.E5 * 2, 0.18, 0.045, 'bell', 0.12);
       this.metalSnare(t + 0.15, 0.12);
       this.metalHat(t + 0.15, true, 0.09);
@@ -700,6 +723,8 @@ class SoundEngineImpl {
       this.playPowerChord(t + 0.28, N.E4, 0.3, 0.2);
       this.playMetalLead(t + 0.28, N.B5, 0.32, 0.11);
       this.playMetalLead(t + 0.28, N.E5, 0.32, 0.085);
+      this.leadSfx(t + 0.28, N.B5, 0.32, 0.12, 'brass', -0.06);
+      this.leadSfx(t + 0.28, N.E5, 0.32, 0.085, 'brass', 0.08);
       this.leadSfx(t + 0.28, N.B5 * 2, 0.26, 0.045, 'bell', 0.12);
       this.metalKick(t + 0.28, 0.28);
       this.metalTom(t + 0.14, 165, 0.14, 0.14);
@@ -717,27 +742,29 @@ class SoundEngineImpl {
   playBean(): void {
     const t = this.now();
     if (!t) return;
-    // Tiny coin-like ping: quick triangle blip up + a breath of high sine shimmer + air tick.
-    // Collecting a row cycles E-minor colours (unison / G / A) so it plays like a little scale.
+    // Bright two-note pling: marimba pluck up a fourth (E5 -> A5 colour) answered by a bell sparkle.
+    // Collecting a row cycles E-minor colours (unison / G / A) so it plays like a little scale. Max 4 voices.
     const bend = 1 + (Math.random() * 0.06 - 0.03);
     const v = this.rr('bean', 3);
     const f = 1046 * bend * [1, 1.122, 1.189][v];
-    this.synthTone(t, f, f * 1.335, 0.045, 'triangle', 0.085);
-    this.synthTone(t + 0.012, f * 1.5, f * 1.9, 0.05, 'sine', 0.042);
-    this.synthNoiseAt(t, 0.016, 0.028, 'highpass', 6200);
+    const pan = v === 1 ? -0.1 : v === 2 ? 0.1 : 0;
+    this.leadSfx(t, f, 0.05, 0.095, 'pluck', pan); // first pling
+    this.leadSfx(t + 0.042, f * 1.335, 0.06, 0.085, 'pluck', pan); // rising fourth answer
+    this.leadSfx(t + 0.042, f * 1.335 * 2, 0.09, 0.03, 'bell', -pan); // glossy sparkle
+    this.synthNoiseAt(t, 0.014, 0.022, 'highpass', 6200); // air tick
   }
 
   /** Golden Mug found: sparkling rising arpeggio (E-major) with a bell tail. */
   playMug(): void {
     const t = this.now();
     if (!t) return;
-    // E-major arpeggio E5-Ab5-B5-E6-Ab6 bouncing left/right, guitar punch, bell tail.
+    // E-major arpeggio E5-Ab5-B5-E6-Ab6 bouncing left/right: marimba plucks + bells, guitar punch, bell tail.
     const notes = [N.E5, N.Ab5, N.B5, N.E5 * 2, N.Ab5 * 2];
     notes.forEach((freq, i) => {
-      const at = t + i * 0.06;
+      const at = t + i * 0.055;
       const pan = i % 2 === 0 ? -0.14 : 0.14;
-      this.synthTone(at, freq, freq, 0.16, 'triangle', 0.115, undefined, { pan });
-      this.leadSfx(at, freq * 2, 0.14, 0.05, 'bell', pan);
+      this.leadSfx(at, freq, 0.07, 0.11, 'pluck', pan);
+      this.leadSfx(at, freq * 2, 0.13, 0.045, 'bell', pan);
     });
     this.playPowerChord(t + 0.2, N.E3, 0.2, 0.13);
     this.playMetalLead(t + 0.26, N.E5 * 2, 0.3, 0.09);
@@ -749,31 +776,33 @@ class SoundEngineImpl {
   playOneUp(): void {
     const t = this.now();
     if (!t) return;
-    // Rising E-major fanfare on the distorted guitar + lead melody on top, doubled by bells.
-    this.playPowerChord(t, N.E2, 0.13, 0.19);
-    this.playPowerChord(t + 0.12, N.B2, 0.13, 0.19);
-    this.playPowerChord(t + 0.24, N.E3, 0.13, 0.2);
-    this.playPowerChord(t + 0.36, N.Ab3, 0.13, 0.2);
-    this.playPowerChord(t + 0.5, N.B3, 0.42, 0.22);
+    // Cheerful six-note brass + pluck motif in E major over rising power chords.
+    this.playPowerChord(t, N.E2, 0.12, 0.19);
+    this.playPowerChord(t + 0.12, N.B2, 0.12, 0.19);
+    this.playPowerChord(t + 0.24, N.E3, 0.12, 0.2);
+    this.playPowerChord(t + 0.36, N.Ab3, 0.12, 0.2);
+    this.playPowerChord(t + 0.55, N.E3, 0.42, 0.22);
     const lead: Array<[number, number, number]> = [
-      [0.0, N.E5, 0.11],
-      [0.12, N.Ab5, 0.11],
-      [0.24, N.B5, 0.11],
-      [0.36, N.E5 * 2, 0.14],
-      [0.5, N.B5 * 1.5, 0.38],
+      [0.0, N.E5, 0.115],
+      [0.11, N.Ab5, 0.115],
+      [0.22, N.B5, 0.115],
+      [0.33, N.E5 * 2, 0.115],
+      [0.44, N.B5, 0.115],
+      [0.55, N.E5 * 2, 0.4],
     ];
     for (const [off, freq, dur] of lead) {
-      this.playMetalLead(t + off, freq, dur, 0.12);
-      this.leadSfx(t + off, freq, dur * 0.85, 0.04, 'bell', off < 0.3 ? -0.12 : 0.12);
+      this.leadSfx(t + off, freq, dur, 0.125, 'brass', off < 0.3 ? -0.08 : 0.08); // brass carries the tune
+      this.leadSfx(t + off, freq, dur, 0.075, 'pluck', 0); // marimba bounce doubling
+      this.leadSfx(t + off, freq * 2, dur * 0.85, 0.032, 'bell', off < 0.3 ? 0.12 : -0.12); // sparkle
     }
-    this.playMetalLead(t + 0.5, N.E5 * 2, 0.38, 0.07); // harmony under the last note
+    this.playMetalLead(t + 0.55, N.E5 * 2, 0.38, 0.075); // guitar harmony under the last note
     this.metalKick(t, 0.24);
     this.metalKick(t + 0.24, 0.24);
-    this.metalKick(t + 0.5, 0.3);
+    this.metalKick(t + 0.55, 0.3);
     this.metalSnare(t + 0.36, 0.16);
-    this.metalTom(t + 0.42, 150, 0.14, 0.13);
-    this.metalTom(t + 0.46, 120, 0.15, 0.14);
-    this.metalHat(t + 0.5, true, 0.11);
+    this.metalTom(t + 0.47, 150, 0.14, 0.13);
+    this.metalTom(t + 0.51, 120, 0.15, 0.14);
+    this.metalHat(t + 0.55, true, 0.11);
   }
 
   /** Life lost: short descending doom chord (heavy, but shorter than game over). */

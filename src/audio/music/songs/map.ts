@@ -4,6 +4,9 @@
 //   held tonic (B): Em Em Bm Em, lead on organ / twin guitar / chip with a harmony third.
 // Form: intro (chip tease, quiet) -> verse (sparse guitar answers) -> pre -> chorus (organ hook) -> verse2 (bell hook
 //   over the verse groove) -> chorus2 (twin guitar) -> breakdown (half-time) -> solo -> final chorus (chip hook, loudest).
+// Round 2: bouncy root/octave/fifth bass with n/c walk-ups in verse, pre and chorus; brass call-&-response stabs in
+//   the verse; verse2's hook moved from bell to marimba (pluck); final chorus = brass hook + pluck tag in the hook's
+//   gaps (with a bright 2# lift); chip now only in the intro.
 import type { Section, SongDef } from '../types';
 
 // Chords for the hook: '0 0 4 0' (Em Em Bm Em). A A' A B, answer resolves to degree 0.
@@ -13,10 +16,30 @@ const HOOK =
   '4 - 6 - 7 - 9 - 8 - 7 - 6 . . . ' +
   '4 - 3 - 2 - 1 - 2 - 1 - 0 . . . ';
 
+// Round 2: brass answers to the verse guitar, only in the gaps (steps 4-7 of every bar; bar 8 stays free for the
+// guitar turnaround). Chords: Em Em C D Em Em C D.
+const VERSE_ANS =
+  '. . . . 4 - 2 - . . . . . . . . ' +
+  '. . . . 4 - 6 - . . . . . . . . ' +
+  '. . . . 5 - 7 - . . . . . . . . ' +
+  '. . . . 6 - 8 - . . . . . . . . ' +
+  '. . . . 4 - 2 - . . . . . . . . ' +
+  '. . . . 4 - 7 - . . . . . . . . ' +
+  '. . . . 5 - 7 - . . . . . . . . ' +
+  '. . . . . . . . . . . . . . . . ';
+
+// Round 2: pluck tag answering the HOOK in its last 3 steps of each bar (steps 13-15). Bar 4 lifts through the raised
+// third 2# (G# over Em) into the tonic — the one bright Nintendo moment of the track.
+const CHORUS_TAG =
+  '. . . . . . . . . . . . . 4 . 2 ' +
+  '. . . . . . . . . . . . . 4 . 7 ' +
+  '. . . . . . . . . . . . . 8 . 6 ' +
+  '. . . . . . . . . . . . . 2# - 0 ';
+
 const verse: Section = {
   chords: '0 0 5 6 0 0 5 6',
   riff: 'o--x--x-o--x--x-',
-  bass: 'r--r--r-r--r--n-',
+  bass: 'r.o.r.o.r.f.r.cn',
   lead:
     '. . . . . . . . 4 . 3 . 2 . 0 . ' +
     '. . . . . . . . 7 . 6 . 4 . 2 . ' +
@@ -27,6 +50,8 @@ const verse: Section = {
     '. . . . . . . . 5 . 7 . 5 . 4 . ' +
     '. . . . 6 . 7 . 8 . 7 . 6 . - . ',
   leadVoice: 'guitar',
+  counter: VERSE_ANS,
+  counterVoice: 'brass',
   drums: 'rock',
   fill: 'fillStop',
   energy: 0.9,
@@ -35,7 +60,7 @@ const verse: Section = {
 const chorus: Section = {
   chords: '0 0 4 0 0 0 4 0',
   riff: 'o---o---o-x-o-x-',
-  bass: 'r---r---r---r-r-',
+  bass: 'r.o.r.f.r.o.r.n.',
   lead: HOOK,
   leadVoice: 'organ',
   harmony: 2,
@@ -66,12 +91,12 @@ export const map: SongDef = {
     pre: {
       chords: '3 5 6 6',
       riff: 'o---o---o-o-x-x-',
-      bass: 'r---r---r-r-r-r-',
+      bass: 'r.o.r.f.r.o.r.cn',
       lead:
         '3 - - - 5 - - - 7 - - - 5 - - - ' +
         '7 - - - 9 - - - 7 - - - 5 - - - ' +
         '8 - - - 9 - - - 8 - - - 6 - - - ' +
-        '8 - 7 - 6 - 8 - 6 - - - 4 - - - ',
+        '8 - 7 - 6 - 8 - 6 - - - 4 - - -',
       leadVoice: 'guitar',
       harmony: 2,
       drums: 'rockDrive',
@@ -79,12 +104,13 @@ export const map: SongDef = {
       energy: 1,
     },
     chorus,
+    // Hook #2: marimba (pluck) plays the HOOK over the verse groove instead of the old bell.
     verse2: {
       chords: '0 0 4 0 0 0 4 0',
       riff: verse.riff,
       bass: verse.bass,
       counter: HOOK,
-      counterVoice: 'bell',
+      counterVoice: 'pluck',
       drums: 'rock',
       fill: 'fillFlam',
       energy: 0.95,
@@ -104,7 +130,7 @@ export const map: SongDef = {
     breakdown: {
       chords: '0 0 6 0',
       riff: 'o-----x--x--x-x-',
-      bass: 'r-----r--r--r-r-',
+      bass: 'r-----r-r-r-r-r-',
       drums: 'halftime',
       fill: 'fillTomGallop',
       pad: 'doom',
@@ -123,13 +149,15 @@ export const map: SongDef = {
       fill: 'fillKickRun',
       energy: 1.05,
     },
+    // Final chorus: the HOOK as a brass fanfare with a marimba tag answering in the gaps (no harmony -> 2 lines).
     chorusFinal: {
       chords: '0 0 4 0',
       riff: chorus.riff,
       bass: chorus.bass,
       lead: HOOK,
-      leadVoice: 'chip',
-      harmony: 2,
+      leadVoice: 'brass',
+      counter: CHORUS_TAG,
+      counterVoice: 'pluck',
       drums: 'chorusOpen',
       fill: 'fillRoll',
       pad: 'strings',

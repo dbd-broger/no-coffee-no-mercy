@@ -1,7 +1,9 @@
 // LEVEL 8 — TOXIC BOG. Sludge / swamp doom, D blues, 96 BPM (locked), swing 0.18, half-time drums.
 // Mood: slow, thick, bubbling swamp — organ pads, blue-note slides, lazy shuffle.
 // Hook: 4 bars (A A' A B), long swung notes, blue note (Ab, degree 3) sliding to the fifth, answer A-Ab-G-D resolving to the tonic.
-// Form: intro(organ) -> verse(12-bar half) -> pre -> chorus(guitar+third) -> verse2(organ hook counter) -> breakdown(b5) -> solo(shuffle) -> chorus2.
+// Form: intro(organ) -> verse -> pre -> chorus(guitar+third) -> verse2(brass counter) -> breakdown(b5) -> solo(shuffle) -> chorus2.
+// Round 2: organ hook counter gone — e-piano pluck answers in the verse, brass horn-section stabs in verse2 and chorus2,
+// bouncy bass in verse/pre (r/o, r/f, t/s colour, n/c walk-ups); chorus2 horn answer lifts with a bright 2# (F#) to the end.
 import type { Groove, Section, SongDef } from '../types';
 
 const HOOK =
@@ -29,7 +31,15 @@ const sludgeBreak: Groove = {
 const verse: Section = {
   chords: '0 0 0 0 2 2 0 0',
   riff: 'x-x..xx-x--x..x.',
-  bass: 'r..r..f.r..r..f.',
+  bass:
+    'r.o.r.o.r.f.r.n.' +
+    'r.o.r.o.r.s.r.c.' +
+    'r.o.r.o.r.t.r.o.' +
+    'r.o.r.o.r.f.r.c.' +
+    'r.o.r.o.r.s.r.n.' +
+    'r.o.r.o.r.t.r.c.' +
+    'r.o.r.o.r.s.r.o.' +
+    'r.o.r.f.r.o.r.f.',
   lead:
     '. . . . . . . . . . . . . . . . ' +
     '. . . . . . . . 0 - 3 - 2 - 0 - ' +
@@ -39,7 +49,17 @@ const verse: Section = {
     '. . . . . . . . 2 - 5 - 4 - 2 - ' +
     '. . . . . . . . . . . . . . . . ' +
     '. . . . . . . . 4 - 3 - 2 - 0 -',
+  counter:
+    '0 . 4 . 0 . 3 . 0 . 4 . 2 . . . ' +
+    '0 . 4 . 5 . 4 . . . . . . . . . ' +
+    '0 . 4 . 0 . 3 . 0 . 4 . 2 . . . ' +
+    '0 . 4 . 2 . 4 . . . . . . . . . ' +
+    '2 . 0 . 2 . 5 . 2 . 0 . 1 . . . ' +
+    '2 . 5 . 2 . 1 . . . . . . . . . ' +
+    '0 . 4 . 0 . 3 . 0 . 4 . 2 . . . ' +
+    '0 . 4 . 5 . 4 . . . . . . . . 0 ',
   leadVoice: 'guitar',
+  counterVoice: 'pluck',
   drums: 'sludge',
   fill: 'fillFlam',
   pad: 'doom',
@@ -49,6 +69,11 @@ const verse: Section = {
 const pre: Section = {
   chords: '2 2 4 4',
   riff: 'o---o---o---o-o-',
+  bass:
+    'r.o.r.o.r.f.r.n.' +
+    'r.o.r.f.r.o.r.n.' +
+    'r.o.r.o.r.s.r.o.' +
+    'r.o.r.f.r.o.r.f.',
   lead:
     '2 - - - 4 - - - 6 - - - 4 - - - ' +
     '2 - - - 4 - - - 6 - - - 4 - - - ' +
@@ -75,6 +100,13 @@ const chorus: Section = {
   energy: 1.1,
 };
 
+// Horn-section answer in the gaps of the hook; the last bar climbs F -> F# (2#) and holds the bright major third.
+const CHORUS_ANSWER =
+  '. . 4 - . . . . . . . 5 4 3 2 . ' +
+  '. 4 . . . . . . . . . 4 . . . 5 ' +
+  '. . 4 - . . . . . . . 5 4 3 2 . ' +
+  '. 0 . 1 . 5 . 4 . . . . . 2# - -';
+
 export const lvl8: SongDef = {
   bpm: 96,
   key: 'D',
@@ -93,10 +125,30 @@ export const lvl8: SongDef = {
       energy: 0.75,
     },
     verse,
-    verse2: { ...verse, counter: HOOK, counterVoice: 'organ', energy: 0.95 },
+    verse2: {
+      ...verse,
+      counter:
+        '0 - . 4 - . 5 - . . . . . . . . ' +
+        '. . 0 - . . 4 - . . . . . . . 2 ' +
+        '0 - . 4 - . 5 - . . . . . . . . ' +
+        '. . 0 - . . 4 - . . . . . . . 2 ' +
+        '2 - . 5 - . 2 - . . . . . . . . ' +
+        '. . 2 - . . 5 - . . . . . . . 0 ' +
+        '0 - . 4 - . 5 - . . . . . . . . ' +
+        '. . 0 - . . 4 - . . . . . . . . ',
+      counterVoice: 'brass',
+      energy: 0.95,
+    },
     pre,
     chorus,
-    chorus2: { ...chorus, leadOctave: 1, energy: 1.15 },
+    chorus2: {
+      ...chorus,
+      leadOctave: 1,
+      harmony: undefined,
+      counter: CHORUS_ANSWER,
+      counterVoice: 'brass',
+      energy: 1.15,
+    },
     breakdown: {
       chords: '0 0 3 0',
       riff: 'x-x..x.x-x..x.x.',
