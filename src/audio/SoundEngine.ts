@@ -1089,32 +1089,107 @@ class SoundEngineImpl {
   }
 
   // =====================================================================
-  // LIVES / COLLECTIBLES SFX (STUBS: gameplay agent replaces bodies, keep names)
+  // LIVES / COLLECTIBLES SFX
   // =====================================================================
 
-  /** Coffee bean pickup: short bright 'bling' (called often — keep it tiny). */
+  /** Coffee bean pickup: short bright 'bling' (called often — keep it tiny and quiet). */
   playBean(): void {
-    this.playTypeBlip(true);
+    const t = this.now();
+    if (!t) return;
+    // Tiny coin-like ping: quick triangle blip up + a breath of high sine shimmer.
+    const bend = 1 + (Math.random() * 0.06 - 0.03); // slight random detune so spammed rows feel musical
+    this.synthTone(t, 1046 * bend, 1396 * bend, 0.045, 'triangle', 0.085);
+    this.synthTone(t + 0.012, 1568 * bend, 2093 * bend, 0.055, 'sine', 0.045);
+    this.synthNoiseAt(t, 0.018, 0.03, 'highpass', 6200);
   }
 
-  /** Golden Mug found: sparkling rising arpeggio. */
+  /** Golden Mug found: sparkling rising arpeggio (E-major) with a bell tail. */
   playMug(): void {
-    this.playPickup(true);
+    const t = this.now();
+    if (!t) return;
+    const notes = [N.E5, N.Ab5, N.B5, N.E5 * 2, N.Ab5 * 2];
+    notes.forEach((freq, i) => {
+      const at = t + i * 0.065;
+      this.synthTone(at, freq, freq, 0.16, 'triangle', 0.12);
+      this.synthTone(at, freq * 2, freq * 2, 0.09, 'sine', 0.05);
+    });
+    // Shimmering sparkle tail + gold power-chord punch underneath.
+    this.playPowerChord(t + 0.2, N.E3, 0.2, 0.13);
+    this.playMetalLead(t + 0.26, N.E5 * 2, 0.3, 0.09);
+    this.metalHat(t + 0.26, true, 0.09);
+    this.synthNoiseAt(t + 0.04, 0.26, 0.05, 'highpass', 5200);
   }
 
-  /** Extra life (1-UP item or 100 beans): triumphant guitar lick. */
+  /** Extra life (1-UP item or 100 beans): triumphant heavy-metal lick. */
   playOneUp(): void {
-    this.playCheckpoint();
+    const t = this.now();
+    if (!t) return;
+    // Rising E-major fanfare on the distorted guitar + lead melody on top.
+    this.playPowerChord(t, N.E2, 0.13, 0.19);
+    this.playPowerChord(t + 0.12, N.B2, 0.13, 0.19);
+    this.playPowerChord(t + 0.24, N.E3, 0.13, 0.2);
+    this.playPowerChord(t + 0.36, N.Ab3, 0.13, 0.2);
+    this.playPowerChord(t + 0.5, N.B3, 0.42, 0.22);
+    const lead: Array<[number, number, number]> = [
+      [0.0, N.E5, 0.11],
+      [0.12, N.Ab5, 0.11],
+      [0.24, N.B5, 0.11],
+      [0.36, N.E5 * 2, 0.14],
+      [0.5, N.B5 * 1.5, 0.38],
+    ];
+    for (const [off, freq, dur] of lead) this.playMetalLead(t + off, freq, dur, 0.12);
+    this.metalKick(t, 0.24);
+    this.metalKick(t + 0.24, 0.24);
+    this.metalKick(t + 0.5, 0.3);
+    this.metalSnare(t + 0.36, 0.16);
+    this.metalHat(t + 0.5, true, 0.11);
   }
 
-  /** Life lost: short descending doom chord. */
+  /** Life lost: short descending doom chord (heavy, but shorter than game over). */
   playLifeLost(): void {
-    this.playPlayerHurt();
+    const t = this.now();
+    if (!t) return;
+    // Falling detuned power chords + sinking sub sweep.
+    this.playPowerChord(t, N.E3, 0.2, 0.2);
+    this.playPowerChord(t + 0.16, N.D3, 0.2, 0.2);
+    this.playPowerChord(t + 0.32, N.C3, 0.24, 0.21);
+    this.playPowerChord(t + 0.54, N.B2, 0.46, 0.22, true);
+    this.synthTone(t, 330, 55, 0.95, 'sawtooth', 0.17, 620);
+    this.synthTone(t + 0.02, 165, 41, 0.95, 'square', 0.1, 420);
+    this.metalKick(t, 0.26);
+    this.metalTom(t + 0.32, 140, 0.22, 0.26);
+    this.metalTom(t + 0.54, 110, 0.24, 0.34);
+    this.synthNoiseAt(t + 0.5, 0.42, 0.14, 'lowpass', 520);
   }
 
-  /** Game over: heavy slow doom sting. */
+  /** Game over: heavy slow doom sting (long, dark, final). */
   playGameOver(): void {
-    this.playExplosion(true);
+    const t = this.now();
+    if (!t) return;
+    // Slow three-chord doom cadence: Dm -> C -> low Bb (distorted, palm-muted feel on the first two).
+    this.playPowerChord(t, N.D2, 0.46, 0.24);
+    this.playPowerChord(t + 0.46, N.C2, 0.46, 0.24);
+    this.playPowerChord(t + 0.92, N.Bb1, 1.6, 0.28);
+    this.playPowerChord(t + 0.92, N.Bb2 * 0.5, 1.6, 0.12);
+    // Deep doom pad + sub drop underneath the final chord.
+    this.padVoice(t + 0.92, N.Bb1, 1.6, 0.16, 'doom');
+    this.synthTone(t, 110, 28, 2.4, 'sawtooth', 0.18, 320);
+    // Slow, crushing drums.
+    this.metalKick(t, 0.3);
+    this.metalKick(t + 0.46, 0.3);
+    this.metalKick(t + 0.92, 0.34);
+    this.metalTom(t + 0.6, 120, 0.22, 0.3);
+    this.metalTom(t + 1.1, 96, 0.26, 0.36);
+    this.metalSnare(t + 1.24, 0.18);
+    this.metalHat(t + 1.24, true, 0.12);
+    // Descending lead wail on top.
+    const wail: Array<[number, number, number]> = [
+      [0.0, N.D4, 0.4],
+      [0.46, N.C4, 0.4],
+      [0.92, N.Bb3, 1.4],
+    ];
+    for (const [off, freq, dur] of wail) this.playMetalLead(t + off, freq, dur, 0.1);
+    this.synthNoiseAt(t + 0.92, 1.5, 0.12, 'lowpass', 400);
   }
 
   // --- 16-BAR (256-STEP) LONG-FORM HEAVY METAL & ROCK ENGINE (CONSTANT LOCKED BPM!) ---

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { SaveManager } from '../systems/SaveManager';
+import { MAX_LEVEL } from '../data/levels';
+import { MUGS_PER_LEVEL, SaveManager } from '../systems/SaveManager';
 import { SoundEngine } from '../audio/SoundEngine';
 import { InputManager } from '../systems/InputManager';
 import { enterFullscreen, isFullscreen, toggleFullscreen } from '../systems/Fullscreen';
@@ -278,6 +279,9 @@ export class StartMenuScene extends Phaser.Scene {
     startBtn.on('pointerout', () => startBtn.setFillStyle(0xcc182b, 0.96));
     startBtn.on('pointerdown', () => this.enterGame());
 
+    // Minimal progress line under the start button: lives + total Golden Mugs
+    this.buildStartStats(W, 326);
+
     // Discreet minimal corner pills: EN/DE, SFX mute, MUSIC mute, FULLSCREEN
     const pillY = 26;
     this.makeCornerPill(W - 252, pillY, 44, t.langLabel, 0xffbe3b, () => {
@@ -337,6 +341,86 @@ export class StartMenuScene extends Phaser.Scene {
     // Keyboard / Gamepad quick start
     this.input.keyboard?.on('keydown-SPACE', () => this.enterGame());
     this.input.keyboard?.on('keydown-ENTER', () => this.enterGame());
+  }
+
+  private buildStartStats(W: number, y: number): void {
+    const lives = SaveManager.getLives();
+    const mugs = SaveManager.countMugs();
+    const totalMugs = MAX_LEVEL * MUGS_PER_LEVEL;
+
+    let lifeIcon: Phaser.GameObjects.Image | Phaser.GameObjects.Text;
+    if (this.textures.exists('icon-life')) {
+      lifeIcon = this.add.image(0, 0, 'icon-life').setScale(1.35);
+    } else {
+      lifeIcon = this.add
+        .text(0, 0, '♥', {
+          fontFamily: UI_FONT,
+          fontSize: '17px',
+          fontStyle: 'bold',
+          color: '#ff4d6a',
+        })
+        .setResolution(2)
+        .setOrigin(0.5);
+    }
+    const lifeTxt = this.add
+      .text(0, 0, `x${lives}`, {
+        fontFamily: MONO_FONT,
+        fontSize: '14px',
+        fontStyle: 'bold',
+        color: '#fff7e8',
+        stroke: '#0d0914',
+        strokeThickness: 3,
+      })
+      .setResolution(2)
+      .setOrigin(0, 0.5);
+
+    const dot = this.add.circle(0, 0, 2.5, 0x6e6a87, 1);
+
+    let mugIcon: Phaser.GameObjects.Image | Phaser.GameObjects.Text;
+    if (this.textures.exists('icon-mug')) {
+      mugIcon = this.add.image(0, 0, 'icon-mug', 1).setScale(1.35);
+    } else {
+      mugIcon = this.add
+        .text(0, 0, '★', {
+          fontFamily: UI_FONT,
+          fontSize: '17px',
+          fontStyle: 'bold',
+          color: '#ffbe3b',
+        })
+        .setResolution(2)
+        .setOrigin(0.5);
+    }
+    const mugTxt = this.add
+      .text(0, 0, `${mugs}/${totalMugs}`, {
+        fontFamily: MONO_FONT,
+        fontSize: '14px',
+        fontStyle: 'bold',
+        color: '#ffbe3b',
+        stroke: '#0d0914',
+        strokeThickness: 3,
+      })
+      .setResolution(2)
+      .setOrigin(0, 0.5);
+
+    const lw = lifeIcon.displayWidth;
+    const mw = mugIcon.displayWidth;
+    const totalW = lw + 5 + lifeTxt.width + 14 + 5 + 14 + mw + 5 + mugTxt.width;
+    let x = -totalW / 2;
+    lifeIcon.setPosition(x + lw / 2, 0);
+    x += lw + 5;
+    lifeTxt.setPosition(x, 0);
+    x += lifeTxt.width + 14;
+    dot.setPosition(x, 0);
+    x += 5 + 14;
+    mugIcon.setPosition(x + mw / 2, 0);
+    x += mw + 5;
+    mugTxt.setPosition(x, 0);
+
+    const bg = this.add
+      .rectangle(0, 0, totalW + 28, 26, 0x0d0914, 0.72)
+      .setStrokeStyle(1, 0x5e5b78, 0.95);
+    const c = this.add.container(W / 2, y).setDepth(26);
+    c.add([bg, lifeIcon, lifeTxt, dot, mugIcon, mugTxt]);
   }
 
   private enterGame(): void {

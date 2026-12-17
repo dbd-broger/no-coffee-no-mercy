@@ -3,8 +3,11 @@ import {
   getLevel,
   getLevelName,
   levelNumberInWorld,
+  BarrelSpawn,
+  EnemySpawn,
   LevelConfig,
   PickupKind,
+  PickupSpawn,
   TileSetId,
   WORLD_WEAPON_DROPS,
   ZombieKind,
@@ -19,11 +22,25 @@ import { Fx, FxPalette, GoreKind } from '../fx/Fx';
 import { InputManager } from '../systems/InputManager';
 import { SaveManager } from '../systems/SaveManager';
 import { SoundEngine } from '../audio/SoundEngine';
-import { HudSnapshot } from './HudScene';
+import { HudSnapshot, GameOverPayload } from './HudScene';
 
 interface PickupSprite extends Phaser.Physics.Arcade.Sprite {
   pickupKind: PickupKind;
   collected?: boolean;
+}
+
+type CollectKind = 'bean' | 'mug' | 'oneup' | 'drop';
+
+/** Level collectible (bean-coin / golden-mug / oneup) or a runtime bean drop. */
+interface CollectibleSprite extends Phaser.Physics.Arcade.Sprite {
+  collectKind: CollectKind;
+  mugIndex?: number;
+  /** Already saved from an earlier clear: shown translucent, toast differs. */
+  ghost?: boolean;
+  collected?: boolean;
+  /** Bean drops: when they despawn (scene clock ms) and whether they already float. */
+  expireAt?: number;
+  settled?: boolean;
 }
 
 interface BarrelSprite extends Phaser.Physics.Arcade.Sprite {
@@ -151,6 +168,8 @@ export class GameScene extends Phaser.Scene {
   private playerBullets!: Phaser.Physics.Arcade.Group;
   private enemyBullets!: Phaser.Physics.Arcade.Group;
   private pickups!: Phaser.Physics.Arcade.Group;
+  private collectibles!: Phaser.Physics.Arcade.Group;
+  private beanDrops!: Phaser.Physics.Arcade.Group;
   private solids!: Phaser.Physics.Arcade.StaticGroup;
   private oneways!: Phaser.Physics.Arcade.StaticGroup;
   private hazards!: Phaser.Physics.Arcade.StaticGroup;
@@ -181,6 +200,10 @@ export class GameScene extends Phaser.Scene {
 
   private startTimeMs = 0;
   private deaths = 0;
+  /** True once the last life is lost; freezes the level while the HUD shows GAME OVER. */
+  private gameOver = false;
+  /** A death is being processed (prevents double life loss from overlapping hazards). */
+  private deathPending = false;
   /** Golden Mugs collected in this run (kept across deaths inside the run; saved on clear). */
   private runMugs: boolean[] = [false, false, false];
   /** Beans picked up in this run (for the clear card). */
@@ -217,6 +240,8 @@ export class GameScene extends Phaser.Scene {
     this.checkpoints = [];
     this.triggeredQuips.clear();
     this.deaths = 0;
+    this.gameOver = false;
+    this.deathPending = false;
     this.runMugs = [false, false, false];
     this.runBeans = 0;
     this.splats = 0;
@@ -298,6 +323,8 @@ export class GameScene extends Phaser.Scene {
     this.enemyBullets = this.physics.add.group();
     this.zombies = this.physics.add.group();
     this.pickups = this.physics.add.group({ allowGravity: false });
+    this.collectibles = this.physics.add.group({ allowGravity: false });
+    this.beanDrops = this.physics.add.group();
 
     this.respawnPos = {
       x: map.playerStart.x * T,
@@ -345,25 +372,18 @@ export class GameScene extends Phaser.Scene {
     );
 
     map.enemies.forEach((e) => {
-      const yOffset = Zombie.isHeavy(e.kind) ? -4 : 0;
-      const z = new Zombie(
-        this,
-        e.x * T,
-        e.y * T + yOffset,
-        e.kind,
-        e.patrolRadius ?? 48,
-        this.enemyBullets,
-      );
-      this.zombies.add(z);
+      this.spawnEnemy(e);
     });
 
     map.barrels.forEach((b) => {
-      this.spawnBarrel(b.x * T, b.y * T - 12);
+      this.spawnLevelBarrel(b);
     });
 
     map.pickups.forEach((p) => {
-      this.spawnPickup(p.x * T, p.y * T, p.kind);
+      this.spawnLevelPickup(p);
     });
+
+    this.spawnLevelCollectibles();
 
     // === END-OF-LEVEL MINI-BOSS (Levels 1-5) ===
     if (!map.isBossLevel && map.miniBoss) {
@@ -391,6 +411,8 @@ export class GameScene extends Phaser.Scene {
           this.fx.shockRing(mx, my, 76, 0xffffff, 500);
           this.fx.flash(0xffffff, 0.34, 180);
           this.fx.cameraKick(0.05, 220);
+          // Mini-boss drops a jackpot of 10 beans.
+          this.spawnBeanDrop(mx, my, 10, true);
           if (this.exitPortal) {
             this.exitGlowDetach?.();
             const portalColor = map.world === 2 ? 0x9ff6ff : 0xff3bd0;
@@ -604,6 +626,16 @@ export class GameScene extends Phaser.Scene {
       this.collectPickup(pk);
     });
 
+    this.physics.add.collider(this.beanDrops, this.solids);
+    this.physics.add.overlap(this.player, this.collectibles, (objA, objB) => {
+      const c = ('collectKind' in objA ? objA : objB) as CollectibleSprite;
+      this.collectCollectible(c);
+    });
+    this.physics.add.overlap(this.player, this.beanDrops, (objA, objB) => {
+      const c = ('collectKind' in objA ? objA : objB) as CollectibleSprite;
+      this.collectCollectible(c);
+    });
+
     this.cameras.main.setBounds(0, 0, worldW, worldH);
     if (map.isBossLevel) {
       this.cameras.main.centerOn(worldW / 2, worldH / 2);
@@ -703,6 +735,216 @@ export class GameScene extends Phaser.Scene {
           }
         }
       }
+    });
+  }
+
+  private spawnEnemy(e: EnemySpawn): void {
+    const T = this.levelCfg.tileSize;
+    const yOffset = Zombie.isHeavy(e.kind) ? -4 : 0;
+    const z = new Zombie(
+      this,
+      e.x * T,
+      e.y * T + yOffset,
+      e.kind,
+      e.patrolRadius ?? 48,
+      this.enemyBullets,
+    );
+    this.zombies.add(z);
+  }
+
+  private spawnLevelBarrel(b: BarrelSpawn): void {
+    const T = this.levelCfg.tileSize;
+    this.spawnBarrel(b.x * T, b.y * T - 12);
+  }
+
+  private spawnLevelPickup(p: PickupSpawn): void {
+    const T = this.levelCfg.tileSize;
+    this.spawnPickup(p.x * T, p.y * T, p.kind);
+  }
+
+  // ===================================================================
+  // COLLECTIBLES: coffee beans, Golden Mugs, 1-UP Triple Espresso
+  // ===================================================================
+
+  private spawnLevelCollectibles(): void {
+    const map = this.levelCfg;
+    const T = map.tileSize;
+    const savedMugs = SaveManager.getLevelMugs(map.id);
+
+    (map.beans ?? []).forEach((b) => {
+      this.spawnCollectible('bean', b.x * T, b.y * T);
+    });
+    (map.mugs ?? []).forEach((m, i) => {
+      if (i >= 3) return;
+      this.spawnCollectible('mug', m.x * T, m.y * T, i, Boolean(savedMugs[i]));
+    });
+    (map.extraLives ?? []).forEach((e) => {
+      this.spawnCollectible('oneup', e.x * T, e.y * T);
+    });
+  }
+
+  private spawnCollectible(
+    kind: 'bean' | 'mug' | 'oneup',
+    x: number,
+    y: number,
+    mugIndex = 0,
+    ghost = false,
+  ): CollectibleSprite {
+    const key = kind === 'bean' ? 'bean-coin' : kind === 'mug' ? 'golden-mug' : 'oneup';
+    const c = this.collectibles.create(x, y, key, 0) as CollectibleSprite;
+    c.collectKind = kind;
+    c.mugIndex = kind === 'mug' ? mugIndex : 0;
+    c.ghost = kind === 'mug' && ghost;
+    c.collected = false;
+    if (this.anims.exists(key)) c.play(key);
+    c.setDepth(kind === 'bean' ? 14 : 16);
+
+    const body = c.body as Phaser.Physics.Arcade.Body;
+    body.setAllowGravity(false);
+    if (kind === 'bean') body.setSize(8, 8, true);
+    else body.setSize(kind === 'mug' ? 12 : 10, kind === 'mug' ? 12 : 10, true);
+
+    if (c.ghost) {
+      // Already saved from an earlier clear: translucent ghost mug (still collectible).
+      c.setAlpha(0.4).setTint(0x9fb8d8);
+    } else if (kind === 'mug') {
+      this.fx.attachGlow(c, 0xffbe3b, 22, true);
+    } else if (kind === 'oneup') {
+      this.fx.attachGlow(c, 0x38e8ff, 24, true);
+    }
+
+    this.tweens.add({
+      targets: c,
+      y: y - (kind === 'bean' ? 2.5 : 4),
+      duration: kind === 'bean' ? 620 : 840,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+      delay: kind === 'bean' ? Phaser.Math.Between(0, 260) : 0,
+    });
+    return c;
+  }
+
+  private collectCollectible(c: CollectibleSprite): void {
+    if (!c || !c.active || c.collected) return;
+    if (this.levelCleared || this.gameOver || this.player.dead) return;
+    c.collected = true;
+    const x = c.x;
+    const y = c.y;
+    const kind = c.collectKind ?? 'bean';
+    const mugIndex = c.mugIndex ?? 0;
+    const ghost = Boolean(c.ghost);
+    const t = SaveManager.t();
+    this.safeRemove(c);
+
+    if (kind === 'bean' || kind === 'drop') {
+      const gained = SaveManager.addBeans(1);
+      this.runBeans++;
+      SoundEngine.playBean();
+      this.fx.sparkle(x, y, 0xffd36b, 5, 0.55);
+      if (gained > 0) this.grantExtraLifeFx(x, y);
+      return;
+    }
+
+    if (kind === 'mug') {
+      const wasNewInRun = !this.runMugs[mugIndex];
+      this.runMugs[mugIndex] = true;
+      SoundEngine.playMug();
+      InputManager.rumble(90, 0.35, 0.25);
+      this.hitstopTimer = Math.max(this.hitstopTimer, 46);
+      this.fx.sparkle(x, y, 0xffe14a, 16);
+      this.fx.sparkle(x, y, 0xffffff, 8, 0.7);
+      this.fx.shockRing(x, y, 46, 0xffbe3b, 440);
+      this.fx.shockRing(x, y, 26, 0xffffff, 260);
+      this.fx.glow(x, y, 60, 0xffe066, 420);
+      this.fx.flash(0xffe14a, 0.12, 170);
+      this.fx.cameraKick(0.03, 200);
+      this.events.emit('hud-toast', ghost ? t.mugAlreadyFound : t.mugCollected, 1900);
+      if (wasNewInRun && this.runMugs.every(Boolean)) {
+        this.time.delayedCall(1250, () => {
+          if (!this.scene.isActive() || this.levelCleared || this.gameOver) return;
+          this.events.emit('hud-toast', t.allMugsFound, 2600);
+          this.fx.confetti(this.player.x, this.player.y - 12, 26);
+          this.fx.sparkle(this.player.x, this.player.y, 0xffe14a, 20);
+          this.fx.shockRing(this.player.x, this.player.y, 54, 0xffe14a, 480);
+        });
+      }
+      return;
+    }
+
+    // 1-UP Triple Espresso
+    SaveManager.addLives(1);
+    this.events.emit('hud-toast', t.extraLife, 2300);
+    SoundEngine.playOneUp();
+    InputManager.rumble(140, 0.5, 0.35);
+    this.fx.flash(0x38e8ff, 0.14, 220);
+    this.fx.shockRing(x, y, 66, 0x38e8ff, 560);
+    this.fx.shockRing(x, y, 40, 0xa8ff3e, 380);
+    this.fx.glow(x, y, 78, 0x38e8ff, 500);
+    this.fx.sparkle(x, y, 0xa8ff3e, 20);
+    this.fx.confetti(x, y - 6, 18);
+  }
+
+  /** 100th bean or a 1-UP item: toast + fanfare + golden burst. */
+  private grantExtraLifeFx(x: number, y: number): void {
+    const t = SaveManager.t();
+    this.events.emit('hud-toast', t.extraLife, 2300);
+    SoundEngine.playOneUp();
+    InputManager.rumble(140, 0.5, 0.35);
+    this.fx.flash(0xffe14a, 0.14, 220);
+    this.fx.shockRing(x, y, 62, 0xffe14a, 560);
+    this.fx.shockRing(x, y, 36, 0xffffff, 340);
+    this.fx.glow(x, y, 70, 0xffe066, 460);
+    this.fx.sparkle(x, y, 0xffe14a, 16);
+  }
+
+  /** Loosed bean(s) that pop out of a dead zombie / mini-boss and settle into a float. */
+  private spawnBeanDrop(x: number, y: number, count = 1, burst = false): void {
+    if (this.gameOver || this.levelCleared) return;
+    const spreadX = burst ? 11 : 0;
+    for (let i = 0; i < count; i++) {
+      const sp = this.beanDrops.create(
+        x + (spreadX ? Phaser.Math.Between(-spreadX, spreadX) : 0),
+        y + (burst ? Phaser.Math.Between(-8, 4) : 0),
+        'bean-coin',
+        0,
+      ) as CollectibleSprite;
+      sp.collectKind = 'drop';
+      sp.collected = false;
+      sp.settled = false;
+      sp.expireAt = this.time.now + 10000;
+      sp.setDepth(15);
+      if (this.anims.exists('bean-coin')) sp.play('bean-coin');
+      const body = sp.body as Phaser.Physics.Arcade.Body;
+      body.setAllowGravity(true);
+      body.setSize(8, 8, true);
+      body.setBounce(0.5, 0.35);
+      body.setDrag(80, 0);
+      const vx = burst ? Phaser.Math.Between(-118, 118) : Phaser.Math.Between(-42, 42);
+      const vy = -Phaser.Math.Between(170, 235) - (burst ? 25 : 0);
+      body.setVelocity(vx, vy);
+      this.time.delayedCall(720, () => this.settleBeanDrop(sp));
+    }
+  }
+
+  private settleBeanDrop(sp: CollectibleSprite): void {
+    if (!sp || !sp.active || sp.collected) return;
+    if (sp.settled) return;
+    sp.settled = true;
+    const body = sp.body as Phaser.Physics.Arcade.Body | null;
+    if (body) {
+      body.setAllowGravity(false);
+      body.setVelocity(0, 0);
+      body.setAcceleration(0, 0);
+    }
+    const baseY = sp.y;
+    this.tweens.add({
+      targets: sp,
+      y: baseY - 2.5,
+      duration: 600,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
     });
   }
 
@@ -869,6 +1111,8 @@ export class GameScene extends Phaser.Scene {
     if (heavy) {
       const drop: PickupKind = this.player.hp <= 3 ? 'coffee' : this.randomWeaponDrop();
       this.spawnPickup(z.x, z.y - 8, drop);
+      // Heavy zombies (brute / beanhulk) burst into a little shower of beans.
+      this.spawnBeanDrop(z.x, z.y - 8, 5, true);
       return;
     }
 
@@ -894,6 +1138,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   private maybeDropLoot(x: number, y: number): void {
+    // 12% chance for any killed zombie to cough up a coffee bean.
+    if (Math.random() < 0.12) this.spawnBeanDrop(x, y, 1);
     const r = Math.random();
     const comboBonus = this.combo >= 3 ? 0.08 : 0;
     if (this.player.hp < this.player.maxHp && r < 0.28) {
@@ -905,6 +1151,7 @@ export class GameScene extends Phaser.Scene {
 
   private collectPickup(pk: PickupSprite): void {
     if (pk.collected) return;
+    if (this.gameOver || this.levelCleared || this.player.dead) return;
     pk.collected = true;
     const kind = pk.pickupKind;
     const gx = pk.x;
@@ -928,6 +1175,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private damagePlayer(amount: number, fromX: number): void {
+    if (this.gameOver || this.levelCleared) return;
     const took = this.player.takeDamage(amount, fromX);
     if (took) {
       this.events.emit('hud-hurt-flash');
@@ -937,33 +1185,152 @@ export class GameScene extends Phaser.Scene {
       this.comboTimer = 0;
     }
     if (took && this.player.dead) {
-      this.deaths++;
-      this.events.emit('hud-toast', SaveManager.t().outOfCaffeine, 1200);
-      this.time.delayedCall(900, () => this.respawnPlayer());
+      this.handlePlayerDeath();
     }
   }
 
+  /**
+   * Single funnel for every death path (HP reaches 0, hazard, fall).
+   * Costs 1 life immediately; at 0 lives triggers GAME OVER instead of respawning.
+   */
+  private handlePlayerDeath(): void {
+    if (this.levelCleared || this.gameOver || this.deathPending) return;
+    this.deathPending = true;
+    this.deaths++;
+    const livesLeft = SaveManager.loseLife();
+    const t = SaveManager.t();
+    if (livesLeft <= 0) {
+      this.triggerGameOver();
+      return;
+    }
+
+    // Nasty end: gore pop, red flash, brief slow-mo and the descending doom chord.
+    this.events.emit('hud-toast', t.outOfCaffeine, 1100);
+    SoundEngine.playLifeLost();
+    InputManager.rumble(220, 0.7, 0.45);
+    this.fx.flash(0xff1e38, 0.24, 220);
+    this.fx.slowMo(0.45, 340);
+    this.fx.gore(this.player.x, this.player.y, this.player.facing, 'blood', 1.2);
+
+    this.time.delayedCall(950, () => {
+      if (!this.scene.isActive() || this.gameOver || this.levelCleared) return;
+      if (!this.deathPending) return; // already force-respawned from the pause menu
+      this.respawnPlayer();
+      const t2 = SaveManager.t();
+      this.events.emit('hud-toast', livesLeft <= 1 ? t2.lastLife : t2.lifeLost, 1700);
+      this.time.delayedCall(1750, () => {
+        if (!this.scene.isActive() || this.gameOver || this.levelCleared) return;
+        this.events.emit('hud-toast', SaveManager.t().enemiesRespawn, 1600);
+      });
+    });
+  }
+
+  /** Last life lost: freeze, doom sting, dark slow-mo, reset the world save, tell the HUD. */
+  private triggerGameOver(): void {
+    this.gameOver = true;
+    this.player.frozen = true;
+    this.enemyBullets.clear(true, true);
+    this.combo = 0;
+    this.comboTimer = 0;
+    const world = this.levelCfg.world;
+
+    SoundEngine.stopMusic();
+    SoundEngine.playGameOver();
+    InputManager.rumble(420, 0.9, 0.6);
+    this.fx.setLowHp(false);
+    this.fx.slowMo(0.25, 520);
+    this.fx.flash(0xff1e38, 0.45, 300);
+    this.cameras.main.shake(460, 0.02);
+    this.fx.cameraKick(0.09, 420);
+    this.player.play('dave-hurt', true);
+
+    SaveManager.gameOverResetWorld(world);
+    const payload: GameOverPayload = {
+      levelId: this.levelCfg.id,
+      world,
+      restartLevel: world === 2 ? 7 : 1,
+    };
+    // Let the death register for a beat, then slam the GAME OVER card in.
+    this.time.delayedCall(520, () => {
+      if (!this.scene.isActive()) return;
+      if (this.physics?.world) this.physics.pause();
+      this.events.emit('hud-game-over', payload);
+    });
+  }
+
+  /**
+   * Respawn at the checkpoint (or level start): weapon reset, bullets cleared,
+   * every living zombie removed, level enemies / barrels / pickups after the
+   * respawn point rebuilt from the level data, undefeated mini-boss reset.
+   */
   private respawnPlayer(): void {
+    if (this.gameOver || this.levelCleared) return;
+    this.deathPending = false;
+    const T = this.levelCfg.tileSize;
+    const respawnX = this.respawnPos.x;
+    const afterRespawn = (tileX: number): boolean => tileX * T > respawnX - 8;
+
     this.player.respawnAt(this.respawnPos.x, this.respawnPos.y);
     this.enemyBullets.clear(true, true);
+    this.playerBullets.clear(true, true);
     this.combo = 0;
     this.comboTimer = 0;
     this.fx.setLowHp(false);
     this.playerWasOnFloor = true;
     this.prevPlayerVy = 0;
 
+    // 1) Remove ALL living zombies (includes summoned helpers / slimelets).
+    const zList = this.zombies.getChildren().slice() as Zombie[];
+    for (const z of zList) {
+      if (z.active) this.safeRemove(z);
+    }
+    // 2) Runtime bean drops vanish with the death.
+    const dList = this.beanDrops.getChildren().slice() as CollectibleSprite[];
+    for (const d of dList) {
+      if (d.active) this.safeRemove(d);
+    }
+    // 3) Old barrels + pickups (including runtime drops) are cleared...
+    const bList = this.barrels.getChildren().slice() as BarrelSprite[];
+    for (const b of bList) {
+      if (b.active) this.safeRemove(b);
+    }
+    const pList = this.pickups.getChildren().slice() as PickupSprite[];
+    for (const p of pList) {
+      if (p.active) this.safeRemove(p);
+    }
+
+    // 4) ...and every level entry after the respawn point is rebuilt fresh.
+    this.levelCfg.enemies.forEach((e) => {
+      if (afterRespawn(e.x)) this.spawnEnemy(e);
+    });
+    this.levelCfg.barrels.forEach((b) => {
+      if (afterRespawn(b.x)) this.spawnLevelBarrel(b);
+    });
+    this.levelCfg.pickups.forEach((p) => {
+      if (afterRespawn(p.x)) this.spawnLevelPickup(p);
+    });
+
+    // 5) Undefeated mini-boss resets (full HP, asleep, at spawn); a defeated one stays dead.
+    //    Level collectibles (beans / mugs / 1-UPs) are NOT touched: collected ones stay gone.
+    if (this.miniBoss && this.miniBoss.active && !this.miniBoss.dead) {
+      this.miniBoss.resetToSpawn();
+      this.miniBossAlerted = false;
+    }
+
+    // 6) Boss arenas keep their existing behaviour: the boss restarts the fight at its spawn.
     if (this.bossActive && this.boss && !this.levelCleared) {
-      const T = this.levelCfg.tileSize;
       this.boss.setPosition(
         (this.levelCfg.bossSpawn?.x ?? 24) * T,
         (this.levelCfg.bossSpawn?.y ?? 11) * T,
       );
       this.boss.startFight();
-      const zList = this.zombies.getChildren().slice() as Zombie[];
-      for (const z of zList) {
-        if (z.active && !z.dead) z.destroy();
-      }
+      this.lastBossPhase = this.boss.phase;
     }
+
+    // Respawn burst so Dave is easy to spot on a busy screen.
+    this.fx.shockRing(this.player.x, this.player.y, 40, 0xffe14a, 420);
+    this.fx.glow(this.player.x, this.player.y, 60, 0xffe14a, 380);
+    this.fx.sparkle(this.player.x, this.player.y, 0xffe14a, 10);
   }
 
   update(time: number, delta: number): void {
@@ -1008,6 +1375,19 @@ export class GameScene extends Phaser.Scene {
       }
       this.playerWasOnFloor = onFloor;
       this.prevPlayerVy = onFloor ? 0 : pBody.velocity.y;
+    }
+
+    // Pit death: Dave fell out of the world below the hazards.
+    const worldBottom = this.levelCfg.heightTiles * this.levelCfg.tileSize;
+    if (!this.levelCleared && !this.gameOver && !this.player.dead && this.player.y > worldBottom + 10) {
+      if (this.player.kill()) {
+        this.events.emit('hud-hurt-flash');
+        this.fx.hurtPulse();
+        this.fx.flash(0xff1e38, 0.16, 140);
+        this.combo = 0;
+        this.comboTimer = 0;
+        this.handlePlayerDeath();
+      }
     }
 
     let firedThisFrame = false;
@@ -1056,6 +1436,21 @@ export class GameScene extends Phaser.Scene {
         this.events.emit('hud-toast', `DAVE: "${lang === 'de' ? q.de : q.en}"`, 2800);
       }
     });
+
+    // Bean drops: blink during the last 2 s and despawn after ~10 s.
+    const nowMs = this.time.now;
+    const drops = this.beanDrops.getChildren().slice() as CollectibleSprite[];
+    for (const d of drops) {
+      if (!d.active || d.collected) continue;
+      const exp = d.expireAt ?? 0;
+      if (nowMs >= exp) {
+        this.safeRemove(d);
+        continue;
+      }
+      if (exp - nowMs < 2000) {
+        d.setAlpha(Math.floor(nowMs / 110) % 2 === 0 ? 1 : 0.3);
+      }
+    }
 
     // Update End-of-Level Mini-Boss (Levels 1-5)
     if (this.miniBoss && this.miniBoss.active && !this.miniBoss.dead) {
@@ -1212,6 +1607,9 @@ export class GameScene extends Phaser.Scene {
       this.splats,
       this.maxCombo,
     );
+    // Golden Mugs collected this run are persisted when the level is cleared
+    // (BEFORE the clear card reads them back).
+    SaveManager.saveLevelMugs(this.levelCfg.id, this.runMugs);
 
     this.time.delayedCall(950, () => {
       this.events.emit('hud-level-clear', {
@@ -1255,6 +1653,7 @@ export class GameScene extends Phaser.Scene {
       this.splats,
       this.maxCombo,
     );
+    SaveManager.saveLevelMugs(this.levelCfg.id, this.runMugs);
 
     this.time.delayedCall(1750, () => {
       if (!this.scene.isActive()) return;

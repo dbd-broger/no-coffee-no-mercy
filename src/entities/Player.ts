@@ -180,6 +180,19 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     return true;
   }
 
+  /**
+   * Instant death (pit fall etc.) that ignores invulnerability frames.
+   * Returns true if the player actually died. GameScene handles lives/respawn.
+   */
+  public kill(): boolean {
+    if (this.dead || this.frozen) return false;
+    this.invulnTimer = 0;
+    this.hp = 0;
+    this.dead = true;
+    SoundEngine.playPlayerHurt();
+    return true;
+  }
+
   public respawnAt(x: number, y: number): void {
     this.dead = false;
     this.frozen = false;
@@ -188,12 +201,17 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.hurtStunTimer = 0;
     this.weapon = 'stapler';
     this.weaponTimer = 0;
+    this.shootCooldown = 0;
+    this.shootAnimTimer = 0;
+    this.jumpBufferTimer = 0;
+    this.coyoteTimer = 0;
     this.recoilTimer = 0;
     this.recoilVx = 0;
     this.powerFlashTimer = 0;
     this.railChargeAcc = 0;
     this.flameShotCount = 0;
     this.lastFallVy = 0;
+    this.wasOnFloor = false;
     this.setPosition(x, y);
     this.setAlpha(1);
     this.clearTint();

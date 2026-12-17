@@ -90,6 +90,27 @@ export class HudScene extends Phaser.Scene {
   private touchZones: TouchZone[] = [];
   private pauseModal: Phaser.GameObjects.Container | null = null;
   private clearModal: Phaser.GameObjects.Container | null = null;
+  private gameOverModal: Phaser.GameObjects.Container | null = null;
+  private gameOverClosing = false;
+  private gameOverReadyAt = 0;
+  private firstSnapDone = false;
+
+  // Lives / beans / Golden Mug HUD row
+  private livesContainer!: Phaser.GameObjects.Container;
+  private lifeFlash!: Phaser.GameObjects.Rectangle;
+  private lifeIcon!: Phaser.GameObjects.Image | Phaser.GameObjects.Text;
+  private lifeIconIsImage = false;
+  private lifeText!: Phaser.GameObjects.Text;
+  private beanIcon!: Phaser.GameObjects.Image | Phaser.GameObjects.Text;
+  private beanIconIsImage = false;
+  private beanText!: Phaser.GameObjects.Text;
+  private mugIcons: Array<Phaser.GameObjects.Image | Phaser.GameObjects.Text> = [];
+  private mugIconIsImage = false;
+  private lastLives = -1;
+  private lastBeans = -1;
+  private lastMugs: boolean[] = [false, false, false];
+  private lastMugsSaved: boolean[] = [false, false, false];
+  private readonly livesBaseX = 30;
 
   constructor() {
     super('HudScene');
@@ -104,6 +125,14 @@ export class HudScene extends Phaser.Scene {
     this.hpIcons = [];
     this.pauseModal = null;
     this.clearModal = null;
+    this.gameOverModal = null;
+    this.gameOverClosing = false;
+    this.gameOverReadyAt = 0;
+    this.firstSnapDone = false;
+    this.lastLives = -1;
+    this.lastBeans = -1;
+    this.lastMugs = [false, false, false];
+    this.lastMugsSaved = [false, false, false];
 
     this.hurtFlash = this.add.rectangle(W / 2, H / 2, W, H, 0xff0f2b, 0).setDepth(5);
 
@@ -133,6 +162,8 @@ export class HudScene extends Phaser.Scene {
       .rectangle(18, 76, 166, 8, 0x38e8ff, 1)
       .setOrigin(0, 0.5)
       .setVisible(false);
+
+    this.createHudCounterRow();
 
     this.splatText = this.add
       .text(W - 234, 28, `${t.splats}: 0`, {
@@ -264,7 +295,7 @@ export class HudScene extends Phaser.Scene {
     this.bossContainer.add([bossPanel, this.bossNameText, bossBarBg, this.bossBarFill]);
 
     this.toastText = this.add
-      .text(W / 2, 108, '', {
+      .text(W / 2, 144, '', {
         fontFamily: UI_FONT,
         fontSize: '19px',
         fontStyle: 'bold',
@@ -284,6 +315,10 @@ export class HudScene extends Phaser.Scene {
     gameScene.events.on('hud-hurt-flash', this.flashBlood, this);
     gameScene.events.on('hud-toggle-pause', this.togglePauseModal, this);
     gameScene.events.on('hud-level-clear', this.showLevelClearCard, this);
+    gameScene.events.on('hud-game-over', this.showGameOverCard, this);
+
+    this.input.keyboard?.on('keydown-ENTER', this.onGameOverConfirmKey, this);
+    this.input.keyboard?.on('keydown-SPACE', this.onGameOverConfirmKey, this);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       gameScene.events.off('hud-update', this.applySnapshot, this);
@@ -291,8 +326,252 @@ export class HudScene extends Phaser.Scene {
       gameScene.events.off('hud-hurt-flash', this.flashBlood, this);
       gameScene.events.off('hud-toggle-pause', this.togglePauseModal, this);
       gameScene.events.off('hud-level-clear', this.showLevelClearCard, this);
+      gameScene.events.off('hud-game-over', this.showGameOverCard, this);
+      this.input.keyboard?.off('keydown-ENTER', this.onGameOverConfirmKey, this);
+      this.input.keyboard?.off('keydown-SPACE', this.onGameOverConfirmKey, this);
       InputManager.resetVirtual();
     });
+  }
+
+  private createHudCounterRow(): void {
+    const rowY = 104;
+
+    this.add
+      .rectangle(10, 88, 224, 32, 0x0d0914, 0.62)
+      .setOrigin(0, 0)
+      .setStrokeStyle(1, 0x3b3350, 0.9)
+      .setDepth(9);
+
+    // Lives: icon + xN (in a container so it can pop / shake as one unit)
+    this.livesContainer = this.add.container(this.livesBaseX, rowY).setDepth(12);
+    this.lifeFlash = this.add.rectangle(12, 0, 66, 28, 0xa8ff3e, 0);
+    this.livesContainer.add(this.lifeFlash);
+    if (this.textures.exists('icon-life')) {
+      this.lifeIcon = this.add.image(0, 0, 'icon-life').setScale(1.5);
+      this.lifeIconIsImage = true;
+    } else {
+      this.lifeIcon = this.add
+        .text(0, 0, '♥', {
+          fontFamily: UI_FONT,
+          fontSize: '18px',
+          fontStyle: 'bold',
+          color: '#ff4d6a',
+        })
+        .setResolution(2)
+        .setOrigin(0.5);
+      this.lifeIconIsImage = false;
+    }
+    this.lifeText = this.add
+      .text(13, 0, 'x5', {
+        fontFamily: MONO_FONT,
+        fontSize: '14px',
+        fontStyle: 'bold',
+        color: '#fff7e8',
+        stroke: '#0d0914',
+        strokeThickness: 3,
+      })
+      .setResolution(2)
+      .setOrigin(0, 0.5);
+    this.livesContainer.add([this.lifeIcon, this.lifeText]);
+
+    // Beans: icon + N/100
+    if (this.textures.exists('icon-bean')) {
+      this.beanIcon = this.add.image(82, rowY, 'icon-bean').setScale(1.5).setDepth(12);
+      this.beanIconIsImage = true;
+    } else {
+      this.beanIcon = this.add
+        .text(82, rowY, '●', {
+          fontFamily: UI_FONT,
+          fontSize: '15px',
+          fontStyle: 'bold',
+          color: '#c98a2b',
+        })
+        .setResolution(2)
+        .setOrigin(0.5)
+        .setDepth(12);
+      this.beanIconIsImage = false;
+    }
+    this.beanText = this.add
+      .text(93, rowY, '0/100', {
+        fontFamily: MONO_FONT,
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: '#ffd36b',
+        stroke: '#0d0914',
+        strokeThickness: 3,
+      })
+      .setResolution(2)
+      .setOrigin(0, 0.5)
+      .setDepth(12);
+
+    // Golden Mug slots (3)
+    this.mugIcons = [];
+    const mugTexOk = this.textures.exists('icon-mug');
+    this.mugIconIsImage = mugTexOk;
+    for (let i = 0; i < 3; i++) {
+      const mx = 159 + i * 25;
+      if (mugTexOk) {
+        this.mugIcons.push(this.add.image(mx, rowY, 'icon-mug', 0).setScale(1.55).setDepth(12));
+      } else {
+        this.mugIcons.push(
+          this.add
+            .text(mx, rowY, '☆', {
+              fontFamily: UI_FONT,
+              fontSize: '21px',
+              fontStyle: 'bold',
+              color: '#4a445e',
+              stroke: '#0d0914',
+              strokeThickness: 3,
+            })
+            .setResolution(2)
+            .setOrigin(0.5)
+            .setDepth(12),
+        );
+      }
+    }
+
+    this.updateHudCounters(SaveManager.getLives(), SaveManager.getBeans(), [false, false, false], [false, false, false], false);
+  }
+
+  private updateHudCounters(
+    lives: number,
+    beans: number,
+    mugs: boolean[],
+    mugsSaved: boolean[],
+    animate: boolean,
+  ): void {
+    this.lifeText.setText(`x${lives}`);
+    this.beanText.setText(`${beans}/100`);
+
+    if (animate) {
+      if (this.lastLives >= 0 && lives > this.lastLives) {
+        // Life gained: pop + green flash
+        this.tweens.killTweensOf(this.livesContainer);
+        this.livesContainer.setScale(1.4);
+        this.tweens.add({ targets: this.livesContainer, scale: 1, duration: 360, ease: 'Back.easeOut' });
+        this.tweens.killTweensOf(this.lifeFlash);
+        this.lifeFlash.setFillStyle(0xa8ff3e, 1).setAlpha(0.75);
+        this.tweens.add({ targets: this.lifeFlash, alpha: 0, duration: 520, ease: 'Quad.easeOut' });
+        this.lifeText.setColor('#a8ff3e');
+        this.time.delayedCall(360, () => {
+          if (this.lifeText.active) this.lifeText.setColor('#fff7e8');
+        });
+      } else if (this.lastLives >= 0 && lives < this.lastLives) {
+        // Life lost: red shake
+        this.tweens.killTweensOf(this.livesContainer);
+        this.livesContainer.setX(this.livesBaseX);
+        this.tweens.add({
+          targets: this.livesContainer,
+          x: this.livesBaseX + 5,
+          duration: 45,
+          yoyo: true,
+          repeat: 5,
+          onComplete: () => {
+            if (this.livesContainer.active) this.livesContainer.setX(this.livesBaseX);
+          },
+        });
+        this.tweens.killTweensOf(this.lifeFlash);
+        this.lifeFlash.setFillStyle(0xff1e38, 1).setAlpha(0.85);
+        this.tweens.add({ targets: this.lifeFlash, alpha: 0, duration: 480, ease: 'Quad.easeOut' });
+        this.lifeText.setColor('#ff4d6a');
+        this.time.delayedCall(420, () => {
+          if (this.lifeText.active) this.lifeText.setColor('#fff7e8');
+        });
+      }
+
+      if (this.lastBeans >= 0 && beans > this.lastBeans) {
+        // Bean counter tick bump
+        this.tweens.killTweensOf(this.beanText);
+        this.beanText.setScale(1.32);
+        this.tweens.add({ targets: this.beanText, scale: 1, duration: 260, ease: 'Back.easeOut' });
+        this.beanText.setColor('#fff08a');
+        this.time.delayedCall(240, () => {
+          if (this.beanText.active) this.beanText.setColor('#ffd36b');
+        });
+        const beanBase = this.beanIconIsImage ? 1.5 : 1;
+        this.tweens.killTweensOf(this.beanIcon);
+        this.tweens.add({
+          targets: this.beanIcon,
+          scale: { from: beanBase * 1.35, to: beanBase },
+          duration: 240,
+          ease: 'Back.easeOut',
+        });
+      }
+    }
+
+    for (let i = 0; i < 3; i++) {
+      const icon = this.mugIcons[i];
+      if (!icon) continue;
+      const run = Boolean(mugs[i]);
+      const saved = Boolean(mugsSaved[i]);
+      if (this.mugIconIsImage) {
+        const img = icon as Phaser.GameObjects.Image;
+        if (run) {
+          img.setFrame(1).clearTint().setAlpha(1);
+        } else if (saved) {
+          img.setFrame(1).setTint(0xcf9a45).setAlpha(0.88);
+        } else {
+          img.setFrame(0).clearTint().setAlpha(0.6);
+        }
+      } else {
+        const txt = icon as Phaser.GameObjects.Text;
+        txt.setText(run || saved ? '★' : '☆');
+        txt.setColor(run ? '#ffbe3b' : saved ? '#c49a4f' : '#4a445e');
+        txt.setAlpha(run ? 1 : saved ? 0.9 : 0.7);
+      }
+
+      const prevRun = Boolean(this.lastMugs[i]);
+      const prevSaved = Boolean(this.lastMugsSaved[i]);
+      const newlyFilled = animate && ((run && !prevRun) || (!run && saved && !prevSaved && !prevRun));
+      if (newlyFilled) {
+        const base = this.mugIconIsImage ? 1.55 : 1;
+        this.tweens.killTweensOf(icon);
+        icon.setScale(base * 1.8);
+        this.tweens.add({ targets: icon, scale: base, duration: 420, ease: 'Back.easeOut' });
+        this.goldBurst(icon.x, icon.y);
+      }
+    }
+
+    this.lastLives = lives;
+    this.lastBeans = beans;
+    this.lastMugs = [Boolean(mugs[0]), Boolean(mugs[1]), Boolean(mugs[2])];
+    this.lastMugsSaved = [Boolean(mugsSaved[0]), Boolean(mugsSaved[1]), Boolean(mugsSaved[2])];
+  }
+
+  private goldBurst(x: number, y: number): void {
+    const flash = this.add.circle(x, y, 12, 0xffe14a, 0.75).setDepth(11);
+    this.tweens.add({
+      targets: flash,
+      scale: 2.3,
+      alpha: 0,
+      duration: 380,
+      ease: 'Quad.easeOut',
+      onComplete: () => flash.destroy(),
+    });
+    const ring = this.add.circle(x, y, 12, 0x000000, 0).setStrokeStyle(2, 0xffd36b, 0.95).setDepth(11);
+    this.tweens.add({
+      targets: ring,
+      scale: 2.6,
+      alpha: 0,
+      duration: 440,
+      ease: 'Quad.easeOut',
+      onComplete: () => ring.destroy(),
+    });
+    for (let i = 0; i < 7; i++) {
+      const ang = (Math.PI * 2 * i) / 7 + Phaser.Math.FloatBetween(-0.25, 0.25);
+      const dist = Phaser.Math.Between(24, 44);
+      const p = this.add.rectangle(x, y, 4, 4, i % 2 === 0 ? 0xffe14a : 0xfff7e8).setDepth(11);
+      this.tweens.add({
+        targets: p,
+        x: x + Math.cos(ang) * dist,
+        y: y + Math.sin(ang) * dist,
+        angle: Phaser.Math.Between(-200, 200),
+        alpha: 0,
+        duration: 460,
+        ease: 'Quad.easeOut',
+        onComplete: () => p.destroy(),
+      });
+    }
   }
 
   private flashBlood(): void {
@@ -357,7 +636,7 @@ export class HudScene extends Phaser.Scene {
     addTouchBtn('shoot', W - 74, H - 68, 114, 92, lang === 'de' ? 'FEUER' : 'SHOOT', 0x8a1422, 0xff1e38);
 
     const refreshPointers = () => {
-      if (!this.touchContainer.visible || this.pauseModal || this.clearModal) {
+      if (!this.touchContainer.visible || this.pauseModal || this.clearModal || this.gameOverModal) {
         InputManager.resetVirtual();
         return;
       }
@@ -396,6 +675,16 @@ export class HudScene extends Phaser.Scene {
   private applySnapshot(snap: HudSnapshot): void {
     const t = SaveManager.t();
     this.fsText.setText(isFullscreen() ? 'EXIT' : 'FULL');
+
+    const animateCounters = this.firstSnapDone;
+    this.firstSnapDone = true;
+    this.updateHudCounters(
+      typeof snap.lives === 'number' ? snap.lives : SaveManager.getLives(),
+      typeof snap.beans === 'number' ? snap.beans : SaveManager.getBeans(),
+      [Boolean(snap.mugs?.[0]), Boolean(snap.mugs?.[1]), Boolean(snap.mugs?.[2])],
+      [Boolean(snap.mugsSaved?.[0]), Boolean(snap.mugsSaved?.[1]), Boolean(snap.mugsSaved?.[2])],
+      animateCounters,
+    );
 
     const padNow = InputManager.isGamepadConnected();
     if (padNow !== this.lastGamepadConnected) {
@@ -482,7 +771,7 @@ export class HudScene extends Phaser.Scene {
 
   private showToast(msg: string, duration = 2200): void {
     this.tweens.killTweensOf(this.toastText);
-    this.toastText.setText(msg).setAlpha(1).setY(108);
+    this.toastText.setText(msg).setAlpha(1).setY(144);
     this.tweens.add({
       targets: this.toastText,
       alpha: 0,
@@ -492,7 +781,7 @@ export class HudScene extends Phaser.Scene {
   }
 
   private showLevelClearCard(payload: LevelClearPayload): void {
-    if (this.clearModal) return;
+    if (this.clearModal || this.gameOverModal) return;
     const W = 960;
     const H = 540;
     const t = SaveManager.t();
@@ -504,7 +793,14 @@ export class HudScene extends Phaser.Scene {
     const isGameComplete = payload.isBoss && payload.levelId === 12;
     const isWorld1Final = payload.isBoss && payload.levelId === 6;
 
-    const cardH = isGameComplete ? 392 : 368;
+    const runMugs = [Boolean(payload.mugs?.[0]), Boolean(payload.mugs?.[1]), Boolean(payload.mugs?.[2])];
+    const savedPrev = payload.mugsSaved ?? [];
+    const mergedSaved = [0, 1, 2].map((i) => runMugs[i] || Boolean(savedPrev[i]));
+    const savedCount = mergedSaved.filter(Boolean).length;
+    const beansCollected = Math.max(0, Math.floor(payload.beansCollected ?? 0));
+    const allMugs = savedCount >= 3;
+
+    const cardH = isGameComplete ? 452 : 430;
     const dim = this.add.rectangle(W / 2, H / 2, W, H, 0x0d0914, 0.84).setInteractive();
     const card = this.add
       .rectangle(W / 2, H / 2, 650, cardH, isGameComplete ? 0x0b1c15 : 0x160e1f, 1)
@@ -517,7 +813,7 @@ export class HudScene extends Phaser.Scene {
         : `${lvlTag} — ${t.levelCleared}`;
     const headingSize = isGameComplete ? 26 : headingText.length > 30 ? 24 : headingText.length > 24 ? 28 : 34;
     const title = this.add
-      .text(W / 2, isGameComplete ? 114 : 130, headingText, {
+      .text(W / 2, isGameComplete ? 86 : 94, headingText, {
         fontFamily: UI_FONT,
         fontSize: `${headingSize}px`,
         fontStyle: 'bold',
@@ -539,7 +835,7 @@ export class HudScene extends Phaser.Scene {
 
     if (isGameComplete) {
       const sub = this.add
-        .text(W / 2, 160, t.gameCompleteSub, {
+        .text(W / 2, 122, t.gameCompleteSub, {
           fontFamily: UI_FONT,
           fontSize: '15px',
           fontStyle: 'bold',
@@ -550,7 +846,7 @@ export class HudScene extends Phaser.Scene {
         .setResolution(2)
         .setOrigin(0.5);
       const sub2 = this.add
-        .text(W / 2, 208, t.boss2ClearedSub, {
+        .text(W / 2, 152, t.boss2ClearedSub, {
           fontFamily: UI_FONT,
           fontSize: '13px',
           fontStyle: 'bold',
@@ -570,7 +866,7 @@ export class HudScene extends Phaser.Scene {
             ? t.unlockedNext
             : t.savedToBrowser;
       const sub = this.add
-        .text(W / 2, 176, subText, {
+        .text(W / 2, 136, subText, {
           fontFamily: UI_FONT,
           fontSize: isWorld1Final ? '17px' : '18px',
           fontStyle: 'bold',
@@ -587,14 +883,14 @@ export class HudScene extends Phaser.Scene {
     const stats = this.add
       .text(
         W / 2,
-        isGameComplete ? 272 : 250,
+        isGameComplete ? 202 : 196,
         `${t.timeLabel}: ${secs}s   •   ${t.splats}: ${payload.splats}\n${t.maxComboLabel}: ${payload.maxCombo}x   •   ${t.deathsLabel}: ${payload.deaths}\n${t.savedToBrowser}`,
         {
           fontFamily: MONO_FONT,
-          fontSize: '17px',
+          fontSize: '16px',
           color: '#fff7e8',
           align: 'center',
-          lineSpacing: 12,
+          lineSpacing: 5,
         },
       )
       .setResolution(2)
@@ -602,7 +898,102 @@ export class HudScene extends Phaser.Scene {
 
     c.add(stats);
 
-    const btnY = isGameComplete ? 402 : 374;
+    // === GOLDEN MUG RESULTS ROW ===
+    const sepY = isGameComplete ? 242 : 238;
+    const sep = this.add.rectangle(W / 2, sepY, 560, 2, isGameComplete ? 0x2f6b3a : 0x3b3350, 0.95);
+    c.add(sep);
+
+    const mugY = isGameComplete ? 278 : 274;
+    const mugTexOk = this.textures.exists('icon-mug');
+    const slotXs = [W / 2 - 146, W / 2 - 104, W / 2 - 62];
+    for (let i = 0; i < 3; i++) {
+      const run = runMugs[i];
+      const saved = mergedSaved[i];
+      const sx = slotXs[i];
+      const slot = this.add
+        .rectangle(sx, mugY, 44, 44, 0x0d0914, 0.85)
+        .setStrokeStyle(2, run ? 0xffbe3b : saved ? 0x8a6a3a : 0x2f2842);
+      c.add(slot);
+      if (mugTexOk) {
+        const icon = this.add.image(sx, mugY, 'icon-mug', run || saved ? 1 : 0).setScale(2.3);
+        if (run) icon.clearTint().setAlpha(1);
+        else if (saved) icon.setTint(0xcf9a45).setAlpha(0.9);
+        else icon.clearTint().setAlpha(0.55);
+        c.add(icon);
+      } else {
+        const icon = this.add
+          .text(sx, mugY, run || saved ? '★' : '☆', {
+            fontFamily: UI_FONT,
+            fontSize: '28px',
+            fontStyle: 'bold',
+            color: run ? '#ffbe3b' : saved ? '#c49a4f' : '#4a445e',
+          })
+          .setResolution(2)
+          .setOrigin(0.5);
+        c.add(icon);
+      }
+    }
+    const mugLabel = this.add
+      .text(W / 2 - 26, mugY, `${t.mugsLabel} ${savedCount}/3`, {
+        fontFamily: UI_FONT,
+        fontSize: '19px',
+        fontStyle: 'bold',
+        color: allMugs ? '#ffe14a' : '#ffbe3b',
+        stroke: '#0d0914',
+        strokeThickness: 5,
+      })
+      .setResolution(2)
+      .setOrigin(0, 0.5);
+    let mugLabelSize = 19;
+    while (mugLabel.width > 300 && mugLabelSize > 12) {
+      mugLabelSize -= 1;
+      mugLabel.setFontSize(mugLabelSize);
+    }
+    c.add(mugLabel);
+
+    const beansY = isGameComplete ? 316 : 312;
+    const beanStr = `${t.beansLabel}: +${beansCollected}`;
+    const beanText = this.add
+      .text(W / 2 + 8, beansY, beanStr, {
+        fontFamily: MONO_FONT,
+        fontSize: '14px',
+        fontStyle: 'bold',
+        color: '#ffd36b',
+      })
+      .setResolution(2)
+      .setOrigin(0.5);
+    c.add(beanText);
+    if (this.textures.exists('icon-bean')) {
+      const beanIcon = this.add.image(beanText.x - beanText.width / 2 - 12, beansY, 'icon-bean').setScale(1.5);
+      c.add(beanIcon);
+    }
+
+    if (allMugs) {
+      const allTxt = this.add
+        .text(W / 2, isGameComplete ? 346 : 342, t.allMugsFound, {
+          fontFamily: UI_FONT,
+          fontSize: '15px',
+          fontStyle: 'bold',
+          color: '#a8ff3e',
+          stroke: '#0d0914',
+          strokeThickness: 4,
+          align: 'center',
+          wordWrap: { width: 580 },
+        })
+        .setResolution(2)
+        .setOrigin(0.5);
+      c.add(allTxt);
+      this.tweens.add({
+        targets: allTxt,
+        scale: 1.06,
+        duration: 700,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
+    }
+
+    const btnY = isGameComplete ? 458 : 446;
     const makeEndBtn = (x: number, w: number, text: string, color: number, cb: () => void) => {
       const b = this.add
         .rectangle(x, btnY, w, 48, color, 1)
@@ -695,8 +1086,218 @@ export class HudScene extends Phaser.Scene {
     this.clearModal = c;
   }
 
+  private onGameOverConfirmKey(event: KeyboardEvent): void {
+    if (event?.repeat) return;
+    if (!this.gameOverModal || this.gameOverClosing) return;
+    if (this.time.now < this.gameOverReadyAt) return;
+    this.confirmGameOver();
+  }
+
+  private confirmGameOver(): void {
+    if (!this.gameOverModal || this.gameOverClosing) return;
+    this.gameOverClosing = true;
+    const modal = this.gameOverModal;
+    this.gameOverModal = null;
+    SoundEngine.unlock();
+    SoundEngine.playMenuClick();
+    modal.destroy();
+    SoundEngine.stopMusic();
+    this.scene.stop('GameScene');
+    this.scene.stop('HudScene');
+    this.scene.start('TitleScene');
+  }
+
+  private showGameOverCard(payload: GameOverPayload): void {
+    if (this.gameOverModal || this.clearModal) return;
+    const W = 960;
+    const H = 540;
+    const t = SaveManager.t();
+    const world: 1 | 2 = payload.world === 2 ? 2 : 1;
+    const restartLevel = payload.restartLevel ?? (world === 2 ? 7 : 1);
+
+    this.gameOverClosing = false;
+    this.gameOverReadyAt = this.time.now + 650;
+    SoundEngine.unlock();
+    SoundEngine.playGameOver();
+    this.cameras.main.shake(340, 0.012);
+    this.cameras.main.flash(260, 120, 0, 10);
+
+    const c = this.add.container(0, 0).setDepth(96);
+    this.gameOverModal = c;
+    this.touchContainer.setVisible(false);
+    InputManager.resetVirtual();
+
+    // Blood-red overlay + splatters
+    const dim = this.add.rectangle(W / 2, H / 2, W, H, 0x100108, 0.9).setInteractive();
+    c.add(dim);
+    const blood = this.add.graphics();
+    blood.fillStyle(0x6e0717, 0.55);
+    blood.fillEllipse(110, 480, 260, 150);
+    blood.fillEllipse(860, 70, 300, 160);
+    blood.fillEllipse(480, 522, 560, 110);
+    blood.fillStyle(0x3d0208, 0.65);
+    blood.fillEllipse(60, 80, 180, 140);
+    blood.fillEllipse(900, 470, 220, 160);
+    c.add(blood);
+
+    // Crimson title band with dripping blood
+    const band = this.add.rectangle(W / 2, 172, W, 128, 0x2a0308, 0.95);
+    const bandTop = this.add.rectangle(W / 2, 108, W, 4, 0xff1e38, 0.95);
+    const bandBot = this.add.rectangle(W / 2, 236, W, 4, 0xff1e38, 0.95);
+    c.add([band, bandTop, bandBot]);
+    for (let i = 0; i < 12; i++) {
+      const dx = 40 + i * 80 + (i % 3) * 11;
+      const dh = 10 + ((i * 37) % 20);
+      const drip = this.add.rectangle(dx, 238 + dh / 2, 8, dh, 0xb01022, 0.95);
+      const tip = this.add.circle(dx, 238 + dh, 5.5, 0xb01022, 0.95);
+      c.add([drip, tip]);
+    }
+
+    // Skulls flanking the title (with bristling animation)
+    const skullTex = this.textures.exists('gib-skull');
+    [150, 810].forEach((sx, idx) => {
+      let skull: Phaser.GameObjects.Image | Phaser.GameObjects.Text;
+      if (skullTex) {
+        skull = this.add.image(sx, 172, 'gib-skull').setScale(idx === 0 ? -6.0 : 6.0, 6.0).setAngle(idx === 0 ? -14 : 14);
+      } else {
+        skull = this.add
+          .text(sx, 172, '☠', {
+            fontFamily: UI_FONT,
+            fontSize: '66px',
+            fontStyle: 'bold',
+            color: '#f2e8d5',
+            stroke: '#0d0914',
+            strokeThickness: 6,
+          })
+          .setResolution(2)
+          .setOrigin(0.5);
+      }
+      c.add(skull);
+      this.tweens.add({
+        targets: skull,
+        y: 164,
+        angle: idx === 0 ? 6 : -6,
+        duration: 900,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
+    });
+
+    const title = this.add
+      .text(W / 2, 172, t.gameOverTitle, {
+        fontFamily: UI_FONT,
+        fontSize: '86px',
+        fontStyle: 'bold',
+        color: '#ff1e38',
+        stroke: '#2a0308',
+        strokeThickness: 14,
+      })
+      .setResolution(2)
+      .setOrigin(0.5);
+    c.add(title);
+    title.setScale(0.2).setAlpha(0);
+    this.tweens.add({
+      targets: title,
+      scale: 1,
+      alpha: 1,
+      duration: 460,
+      delay: 110,
+      ease: 'Back.easeOut',
+    });
+
+    const sub = this.add
+      .text(W / 2, 300, t.gameOverSub, {
+        fontFamily: UI_FONT,
+        fontSize: '18px',
+        fontStyle: 'bold',
+        color: '#fff7e8',
+        stroke: '#0d0914',
+        strokeThickness: 5,
+        align: 'center',
+        wordWrap: { width: 760 },
+      })
+      .setResolution(2)
+      .setOrigin(0.5)
+      .setAlpha(0);
+    c.add(sub);
+    this.tweens.add({ targets: sub, alpha: 1, duration: 320, delay: 300 });
+
+    // Info line: which world start the player returns to
+    const num = levelNumberInWorld(restartLevel);
+    const lvlTag = world === 2 ? `${t.levelShort} 2-${num}` : `${t.levelShort} ${num}`;
+    const infoStr = `${t.worldShort} ${world}  →  ${lvlTag}`;
+    const infoBg = this.add
+      .rectangle(W / 2, 362, 330, 40, 0x0d0914, 0.92)
+      .setStrokeStyle(2, 0xffbe3b, 0.9);
+    const infoTxt = this.add
+      .text(W / 2, 362, infoStr, {
+        fontFamily: MONO_FONT,
+        fontSize: '19px',
+        fontStyle: 'bold',
+        color: '#ffbe3b',
+      })
+      .setResolution(2)
+      .setOrigin(0.5);
+    c.add([infoBg, infoTxt]);
+
+    const btn = this.add
+      .rectangle(W / 2, 440, 400, 60, 0xcc182b, 1)
+      .setStrokeStyle(3, 0xffbe3b)
+      .setInteractive({ useHandCursor: true });
+    const btnLbl = this.add
+      .text(W / 2, 440, t.gameOverBack, {
+        fontFamily: UI_FONT,
+        fontSize: '22px',
+        fontStyle: 'bold',
+        color: '#fff7e8',
+        stroke: '#0d0914',
+        strokeThickness: 4,
+      })
+      .setResolution(2)
+      .setOrigin(0.5);
+    c.add([btn, btnLbl]);
+    btn.setScale(0);
+    btnLbl.setScale(0);
+    this.tweens.add({
+      targets: [btn, btnLbl],
+      scale: 1,
+      duration: 320,
+      delay: 420,
+      ease: 'Back.easeOut',
+    });
+    this.tweens.add({
+      targets: [btn, btnLbl],
+      scale: 1.035,
+      duration: 720,
+      delay: 780,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+    });
+    btn.on('pointerover', () => btn.setFillStyle(0xff1e38, 1));
+    btn.on('pointerout', () => btn.setFillStyle(0xcc182b, 1));
+    btn.on('pointerdown', () => {
+      SoundEngine.unlock();
+      this.confirmGameOver();
+    });
+  }
+
+  update(): void {
+    if (!this.gameOverModal || this.gameOverClosing) return;
+    if (!this.scene.isActive('GameScene')) InputManager.update();
+    if (this.time.now < this.gameOverReadyAt) return;
+    if (
+      InputManager.confirmJustPressed ||
+      InputManager.jumpJustPressed ||
+      InputManager.shootJustPressed
+    ) {
+      this.confirmGameOver();
+    }
+  }
+
   private togglePauseModal(): void {
-    if (this.clearModal) return;
+    if (this.clearModal || this.gameOverModal) return;
     const gameScene = this.scene.get('GameScene');
     if (this.pauseModal) {
       this.pauseModal.destroy();

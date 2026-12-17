@@ -1,4 +1,4 @@
-import type { LevelConfig, PlatformRect } from './levels';
+import { beanArc, beanRow, type LevelConfig, type PlatformRect } from './levels';
 
 // =====================================================================
 // WORLD 2: THE VITABEAN PLANTATION (levels 7-12)
@@ -106,6 +106,10 @@ const LEVEL_7: LevelConfig = {
     crate(147, 12, 2, 2),
     oneway(150, 10, 6),
     oneway(156, 8, 4),
+
+    // --- Secret canopy chain (Golden Mug #3) + hidden 1-UP branch ---
+    oneway(98, 4, 4),
+    oneway(131, 7, 3),
   ],
   enemies: [
     // A
@@ -168,8 +172,58 @@ const LEVEL_7: LevelConfig = {
     { x: 176, y: 12.5, kind: 'coffee' },
   ],
   checkpoints: [
-    { id: 1, x: 63, y: 14, labelEn: 'PLANTATION GATE', labelDe: 'PLANTAGEN-TOR' },
-    { id: 2, x: 139, y: 14, labelEn: 'OVERSEER\'S POST', labelDe: 'AUFSEHER-POSTEN' },
+    { id: 1, x: 101, y: 14, labelEn: 'PLANTATION GATE', labelDe: 'PLANTAGEN-TOR' },
+  ],
+  mugs: [
+    { x: 19.5, y: 9.5 }, // #0: second tree branch off the start path
+    { x: 52, y: 7.5 }, // #1: top of the canopy climb over the first big pit
+    { x: 100, y: 2.5 }, // #2: secret high canopy above the last branch
+  ],
+  beans: [
+    // ground rows & pit arcs
+    ...beanRow(6, 12.5, 4),
+    ...beanRow(13, 12.5, 2),
+    ...beanRow(20, 12.5, 2),
+    ...beanArc(23.6, 12.8, 4.8, 2.4, 5),
+    ...beanRow(29, 12.5, 2),
+    ...beanRow(38, 12.5, 2),
+    ...beanArc(55.6, 12.8, 4.8, 2.6, 5),
+    ...beanRow(61, 12.5, 2),
+    ...beanRow(68.5, 12.5, 2),
+    ...beanArc(95.6, 12.8, 3.8, 2.4, 4),
+    { x: 100, y: 12.5 },
+    { x: 102, y: 12.5 },
+    ...beanRow(106.5, 12.5, 2),
+    ...beanArc(131.6, 12.8, 4.8, 2.6, 5),
+    ...beanRow(137, 12.5, 3),
+    ...beanRow(143, 12.5, 3),
+    ...beanArc(159.6, 12.8, 3.8, 2.4, 4),
+    ...beanRow(164, 12.5, 3),
+    ...beanRow(180, 12.5, 3),
+    // platform rows
+    { x: 9.5, y: 10.5 },
+    { x: 13.5, y: 9.5 },
+    { x: 14.5, y: 9.5 },
+    { x: 18.5, y: 9.5 },
+    { x: 21.5, y: 9.5 },
+    { x: 44, y: 9.5 },
+    { x: 47, y: 9.5 },
+    { x: 66.5, y: 10.5 },
+    { x: 71, y: 9.5 },
+    { x: 79, y: 7.5 },
+    { x: 87, y: 6.5 },
+    { x: 92, y: 5.5 },
+    { x: 110, y: 9.5 },
+    { x: 118, y: 7.5 },
+    { x: 126, y: 8.5 },
+    { x: 99, y: 2.5 },
+    { x: 133.5, y: 5.5 },
+    { x: 147.5, y: 10.5 },
+    { x: 151, y: 8.5 },
+    { x: 157, y: 6.5 },
+  ],
+  extraLives: [
+    { x: 132, y: 5.5 }, // hidden branch above the fourth pit
   ],
   quips: [
     {
@@ -293,6 +347,10 @@ const LEVEL_8: LevelConfig = {
     // --- Section G: Bog Mother's nest (dodge platforms) ---
     oneway(170, 11, 6),
     oneway(179, 11, 6),
+
+    // --- Secret bog-sky chain (Golden Mug #3) ---
+    oneway(74, 6, 4),
+    oneway(79, 4, 4),
   ],
   enemies: [
     // A
@@ -366,8 +424,62 @@ const LEVEL_8: LevelConfig = {
     { x: 192, y: 12.5, kind: 'coffee' },
   ],
   checkpoints: [
-    { id: 1, x: 60, y: 14, labelEn: 'ROTWOOD CROSSING', labelDe: 'FAULHOLZ-FURT' },
-    { id: 2, x: 141, y: 14, labelEn: 'BOG MOTHER\'S NEST', labelDe: 'SUMPFMUTTER-HORST' },
+    { id: 1, x: 88, y: 14, labelEn: 'ROTWOOD CROSSING', labelDe: 'FAULHOLZ-FURT' },
+  ],
+  mugs: [
+    { x: 13.5, y: 9.5 }, // #0: first canopy branch over the start ground
+    { x: 40, y: 7.5 }, // #1: high branch above the spread pickup
+    { x: 80.5, y: 2.5 }, // #2: secret sky chain over the second bog
+  ],
+  beans: [
+    // ground rows, stepping stones & pit arcs
+    ...beanRow(6, 12.5, 3),
+    ...beanArc(19.6, 12.8, 3.8, 2.4, 4),
+    ...beanRow(24, 12.5, 2),
+    ...beanRow(34, 12.5, 2),
+    { x: 46.5, y: 11.5 },
+    { x: 47.5, y: 11.5 },
+    ...beanArc(48, 12.8, 3, 1.8, 3),
+    ...beanRow(52, 12.5, 2),
+    ...beanRow(61, 12.5, 2),
+    ...beanArc(71.6, 12.8, 4.8, 2.6, 4),
+    ...beanRow(77, 12.5, 2),
+    ...beanRow(87, 12.5, 2),
+    { x: 102.5, y: 11.5 },
+    { x: 103.5, y: 11.5 },
+    { x: 105.5, y: 10.5 },
+    { x: 106.5, y: 10.5 },
+    ...beanRow(109, 12.5, 3),
+    { x: 119, y: 12.5 },
+    { x: 126, y: 12.5 },
+    ...beanArc(131.6, 12.8, 4.8, 2.6, 4),
+    ...beanRow(137, 12.5, 3),
+    ...beanRow(153, 12.5, 2),
+    { x: 158.5, y: 11.5 },
+    { x: 159.5, y: 11.5 },
+    ...beanArc(160, 12.8, 3, 1.8, 3),
+    ...beanRow(164, 12.5, 3),
+    ...beanRow(186, 12.5, 2),
+    // platform rows
+    { x: 12.5, y: 9.5 },
+    { x: 28.5, y: 9.5 },
+    { x: 38.5, y: 7.5 },
+    { x: 57, y: 9.5 },
+    { x: 66, y: 8.5 },
+    { x: 71.5, y: 6.5 },
+    { x: 75, y: 4.5 },
+    { x: 79.5, y: 2.5 },
+    { x: 82, y: 9.5 },
+    { x: 91, y: 7.5 },
+    { x: 94.5, y: 7.5 },
+    { x: 97.5, y: 10.5 },
+    { x: 114, y: 9.5 },
+    { x: 121, y: 7.5 },
+    { x: 128, y: 9.5 },
+    { x: 144, y: 9.5 },
+    { x: 149, y: 7.5 },
+    { x: 171, y: 9.5 },
+    { x: 180, y: 9.5 },
   ],
   quips: [
     {
@@ -494,6 +606,11 @@ const LEVEL_9: LevelConfig = {
     // --- Section F: Brutus's furnace hall (163-205) ---
     oneway(168, 11, 6),
     oneway(178, 11, 6),
+
+    // --- Secret sky chain above the rail catwalk (Golden Mug #3) + hidden 1-UP ---
+    oneway(117, 6, 4),
+    oneway(122, 4, 4),
+    oneway(156, 6, 3),
   ],
   enemies: [
     // A
@@ -561,8 +678,58 @@ const LEVEL_9: LevelConfig = {
     { x: 196, y: 12.5, kind: 'spread' },
   ],
   checkpoints: [
-    { id: 1, x: 60, y: 14, labelEn: 'CONVEYOR HALL', labelDe: 'FLIESSBAND-HALLE' },
-    { id: 2, x: 141, y: 14, labelEn: 'ROASTING FLOOR', labelDe: 'RÖSTEREBENE' },
+    { id: 1, x: 110, y: 14, labelEn: 'CONVEYOR HALL', labelDe: 'FLIESSBAND-HALLE' },
+  ],
+  mugs: [
+    { x: 12, y: 9.5 }, // #0: top of the first crate staircase
+    { x: 49, y: 7.5 }, // #1: top of the fourth crate tower
+    { x: 124, y: 2.5 }, // #2: secret sky chain above the rail catwalk
+  ],
+  beans: [
+    // ground rows & pit arcs
+    ...beanRow(6, 12.5, 2),
+    ...beanRow(20, 12.5, 3),
+    ...beanArc(23.6, 12.8, 3.8, 2.4, 4),
+    ...beanRow(28, 12.5, 2),
+    ...beanArc(53.6, 12.8, 4.8, 2.6, 5),
+    ...beanRow(59, 12.5, 2),
+    ...beanRow(76, 12.5, 2),
+    ...beanArc(89.6, 12.8, 4.8, 2.6, 5),
+    ...beanRow(95, 12.5, 2),
+    ...beanRow(124.5, 12.5, 2),
+    ...beanArc(126.2, 12.8, 2.8, 2.2, 4),
+    ...beanRow(133.5, 12.5, 4),
+    ...beanRow(155, 12.5, 2),
+    ...beanArc(157.6, 12.8, 4.8, 2.6, 5),
+    ...beanRow(163, 12.5, 3),
+    ...beanRow(174, 12.5, 2),
+    ...beanRow(184, 12.5, 3),
+    ...beanRow(197, 12.5, 3),
+    // platform & crate rows
+    { x: 7.5, y: 11.5 },
+    { x: 18.5, y: 7.5 },
+    { x: 32.5, y: 10.5 },
+    { x: 36, y: 9.5 },
+    { x: 45.5, y: 9.5 },
+    { x: 47.5, y: 7.5 },
+    { x: 63.5, y: 11.5 },
+    { x: 70.5, y: 7.5 },
+    { x: 81, y: 9.5 },
+    { x: 87, y: 7.5 },
+    { x: 99.5, y: 10.5 },
+    { x: 103, y: 9.5 },
+    { x: 110, y: 7.5 },
+    { x: 117.5, y: 10.5 },
+    { x: 118, y: 4.5 },
+    { x: 122.5, y: 2.5 },
+    { x: 131.5, y: 10.5 },
+    { x: 151, y: 7.5 },
+    { x: 158.5, y: 4.5 },
+    { x: 169, y: 9.5 },
+    { x: 179, y: 9.5 },
+  ],
+  extraLives: [
+    { x: 157, y: 4.5 }, // hidden ledge above the last molten pit
   ],
   quips: [
     {
@@ -682,6 +849,11 @@ const LEVEL_10: LevelConfig = {
     // --- Section F: Dr. Spritz's lab (167-205) ---
     oneway(170, 11, 6),
     oneway(179, 11, 6),
+
+    // --- Secret lab-vent chain (Golden Mug #3) + hidden 1-UP ledge ---
+    oneway(88, 6, 4),
+    oneway(93, 4, 4),
+    oneway(159, 6, 3),
   ],
   enemies: [
     // A
@@ -758,8 +930,65 @@ const LEVEL_10: LevelConfig = {
     { x: 196, y: 12.5, kind: 'rail' },
   ],
   checkpoints: [
-    { id: 1, x: 66, y: 14, labelEn: 'SECTOR A AIRLOCK', labelDe: 'SEKTOR-A-SCHLEUSE' },
-    { id: 2, x: 147, y: 14, labelEn: 'SPECIMEN WING', labelDe: 'PROBEN-TRAKT' },
+    { id: 1, x: 108, y: 14, labelEn: 'SECTOR A AIRLOCK', labelDe: 'SEKTOR-A-SCHLEUSE' },
+  ],
+  mugs: [
+    { x: 16.5, y: 10.5 }, // #0: specimen crate in corridor 1
+    { x: 49.5, y: 7.5 }, // #1: high catwalk above the rail pickup
+    { x: 95.5, y: 2.5 }, // #2: secret vent chain above the specimen hall
+  ],
+  beans: [
+    // ground rows & pit arcs
+    ...beanRow(2, 12.5, 2),
+    { x: 14, y: 12.5 },
+    ...beanArc(25.6, 12.8, 3.8, 2.4, 4),
+    ...beanRow(30, 12.5, 2),
+    { x: 36.5, y: 12.5 },
+    ...beanArc(58.4, 12.8, 4.4, 2.4, 4),
+    ...beanRow(65, 12.5, 2),
+    ...beanArc(95.6, 12.8, 4.8, 2.6, 4),
+    ...beanRow(101, 12.5, 2),
+    { x: 118, y: 12.5 },
+    ...beanArc(131.6, 12.8, 3.8, 2.4, 4),
+    ...beanRow(136, 12.5, 2),
+    { x: 145, y: 12.5 },
+    { x: 159, y: 12.5 },
+    ...beanArc(161.6, 12.8, 4.8, 2.6, 4),
+    ...beanRow(167, 12.5, 2),
+    ...beanRow(176, 12.5, 2),
+    ...beanRow(185, 12.5, 2),
+    ...beanRow(200, 12.5, 2),
+    // platform & crate rows
+    { x: 4.5, y: 7.5 },
+    { x: 12.5, y: 9.5 },
+    { x: 17.5, y: 10.5 },
+    { x: 23, y: 8.5 },
+    { x: 34.5, y: 10.5 },
+    { x: 39, y: 9.5 },
+    { x: 45.5, y: 7.5 },
+    { x: 53, y: 8.5 },
+    { x: 70.5, y: 10.5 },
+    { x: 74, y: 8.5 },
+    { x: 81, y: 6.5 },
+    { x: 85, y: 6.5 },
+    { x: 88, y: 8.5 },
+    { x: 94, y: 9.5 },
+    { x: 89, y: 4.5 },
+    { x: 93.5, y: 2.5 },
+    { x: 106, y: 9.5 },
+    { x: 113, y: 7.5 },
+    { x: 119.5, y: 10.5 },
+    { x: 123, y: 8.5 },
+    { x: 129, y: 9.5 },
+    { x: 140, y: 9.5 },
+    { x: 149, y: 8.5 },
+    { x: 157, y: 6.5 },
+    { x: 159.5, y: 4.5 },
+    { x: 171, y: 9.5 },
+    { x: 180, y: 9.5 },
+  ],
+  extraLives: [
+    { x: 160.5, y: 4.5 }, // hidden ledge above the containment wing
   ],
   quips: [
     {
@@ -891,6 +1120,11 @@ const LEVEL_11: LevelConfig = {
     // --- Section G: Mortimer's command deck (172-215) ---
     oneway(175, 11, 6),
     oneway(185, 11, 6),
+
+    // --- Secret reactor-vent chain (Golden Mug #3) + hidden 1-UP ledge ---
+    oneway(164, 6, 4),
+    oneway(169, 4, 4),
+    oneway(76, 5, 3),
   ],
   enemies: [
     // A
@@ -987,8 +1221,66 @@ const LEVEL_11: LevelConfig = {
     { x: 205, y: 12.5, kind: 'rail' },
   ],
   checkpoints: [
-    { id: 1, x: 56, y: 14, labelEn: 'COOLANT TRENCH', labelDe: 'KÜHLMITTEL-GRABEN' },
-    { id: 2, x: 145, y: 14, labelEn: 'CORE ACCESS', labelDe: 'KERNZUGANG' },
+    { id: 1, x: 106, y: 14, labelEn: 'COOLANT TRENCH', labelDe: 'KÜHLMITTEL-GRABEN' },
+  ],
+  mugs: [
+    { x: 13.5, y: 10.5 }, // #0: coolant crate by the entry gantry
+    { x: 37, y: 7.5 }, // #1: top of the first reactor tower stack
+    { x: 171, y: 2.5 }, // #2: secret sky chain above the last tower
+  ],
+  beans: [
+    // ground rows & pit arcs
+    ...beanRow(1, 12.5, 2),
+    { x: 20, y: 12.5 },
+    ...beanArc(21.6, 12.8, 3.8, 2.4, 4),
+    ...beanRow(26, 12.5, 2),
+    { x: 47, y: 12.5 },
+    ...beanArc(47.6, 12.8, 4.8, 2.6, 4),
+    ...beanRow(53, 12.5, 4),
+    ...beanArc(77.6, 12.8, 4.8, 2.6, 4),
+    ...beanRow(83, 12.5, 2),
+    ...beanArc(107.6, 12.8, 3.8, 2.4, 4),
+    { x: 112, y: 12.5 },
+    { x: 126, y: 12.5 },
+    { x: 136, y: 12.5 },
+    ...beanArc(137.6, 12.8, 4.8, 2.6, 4),
+    ...beanRow(143, 12.5, 3),
+    { x: 162, y: 12.5 },
+    ...beanArc(167.6, 12.8, 3.8, 2.4, 4),
+    ...beanRow(172, 12.5, 2),
+    { x: 181, y: 12.5 },
+    { x: 191, y: 12.5 },
+    ...beanRow(198, 12.5, 3),
+    ...beanRow(209, 12.5, 2),
+    // platform & crate rows
+    { x: 3.5, y: 7.5 },
+    { x: 8, y: 9.5 },
+    { x: 14.5, y: 10.5 },
+    { x: 17, y: 8.5 },
+    { x: 40.5, y: 7.5 },
+    { x: 43, y: 9.5 },
+    { x: 60.5, y: 10.5 },
+    { x: 64, y: 8.5 },
+    { x: 72, y: 6.5 },
+    { x: 76, y: 9.5 },
+    { x: 78.5, y: 3.5 },
+    { x: 87, y: 9.5 },
+    { x: 94, y: 7.5 },
+    { x: 100.5, y: 10.5 },
+    { x: 104, y: 8.5 },
+    { x: 115, y: 9.5 },
+    { x: 121, y: 7.5 },
+    { x: 127.5, y: 10.5 },
+    { x: 134, y: 8.5 },
+    { x: 153, y: 9.5 },
+    { x: 157, y: 7.5 },
+    { x: 165, y: 4.5 },
+    { x: 169.5, y: 2.5 },
+    { x: 176, y: 9.5 },
+    { x: 186, y: 9.5 },
+  ],
+  extraLives: [
+    { x: 77, y: 3.5 }, // hidden vent ledge above the third pit
   ],
   quips: [
     {
@@ -1075,6 +1367,23 @@ const LEVEL_12_BOSS: LevelConfig = {
     { x: 12, y: 5.5, kind: 'coffee' },
   ],
   checkpoints: [],
+  mugs: [
+    { x: 6.5, y: 8.5 }, // #0: left catwalk
+    { x: 15.5, y: 8.5 }, // #1: center-right catwalk
+    { x: 10.5, y: 5.5 }, // #2: top catwalk, left edge
+  ],
+  beans: [
+    ...beanRow(1, 12.5, 3),
+    { x: 17, y: 12.5 },
+    { x: 18, y: 12.5 },
+    { x: 3.5, y: 8.5 },
+    { x: 7.5, y: 8.5 },
+    { x: 12.5, y: 8.5 },
+    { x: 16.5, y: 8.5 },
+    { x: 9.5, y: 5.5 },
+    { x: 13.5, y: 5.5 },
+    { x: 14.5, y: 5.5 },
+  ],
   quips: [],
   props: [
     { x: 2, y: 14, texture: 'prop-tank' },

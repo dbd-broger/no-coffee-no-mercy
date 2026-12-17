@@ -243,6 +243,9 @@ const LEVEL_1: LevelConfig = {
     { x: 124, y: 9, w: 6, kind: 'oneway' },
     { x: 149, y: 12, w: 2, h: 2, kind: 'crate' },
     { x: 155, y: 10, w: 7, kind: 'oneway' },
+    // Secret high chain above the laser awning (Golden Mug #3)
+    { x: 99, y: 7, w: 4, kind: 'oneway' },
+    { x: 104, y: 4, w: 4, kind: 'oneway' },
   ],
   enemies: [
     { x: 15, y: 13, kind: 'shambler', patrolRadius: 40 },
@@ -286,7 +289,45 @@ const LEVEL_1: LevelConfig = {
   ],
   checkpoints: [
     { id: 1, x: 81, y: 14, labelEn: 'BUS STOP', labelDe: 'BUSHALTESTELLE' },
-    { id: 2, x: 145, y: 14, labelEn: 'MAIN STREET', labelDe: 'HAUPTSTRASSE' },
+  ],
+  mugs: [
+    { x: 62.5, y: 9.5 }, // #0: café awning past the crate
+    { x: 41, y: 7.5 }, // #1: high awning chain over the first blocks
+    { x: 105.5, y: 2.5 }, // #2: secret sky chain above the laser awning
+  ],
+  beans: [
+    // ground rows & pit arcs
+    ...beanRow(5, 12.5, 4),
+    ...beanArc(21.6, 12.8, 3.8, 2.0, 5),
+    ...beanArc(46.7, 12.8, 4.6, 2.2, 5),
+    ...beanRow(52, 12.5, 4),
+    ...beanArc(74.7, 12.8, 4.6, 2.2, 5),
+    ...beanRow(83, 12.5, 2),
+    ...beanRow(89, 12.5, 2),
+    ...beanArc(106.7, 12.8, 4.6, 2.2, 5),
+    ...beanRow(134, 12.5, 3),
+    ...beanArc(138.7, 12.8, 4.6, 2.2, 5),
+    ...beanRow(144, 12.5, 3),
+    ...beanRow(162, 12.5, 3),
+    // platform rows
+    ...beanRow(11, 11.5, 2),
+    ...beanRow(15.5, 9.5, 1),
+    ...beanRow(18.5, 9.5, 2),
+    ...beanRow(29.5, 9.5, 3),
+    { x: 37.5, y: 7.5 },
+    ...beanRow(55, 11.5, 2),
+    ...beanRow(60.5, 9.5, 2),
+    { x: 68.5, y: 7.5 },
+    { x: 86, y: 10.5 },
+    ...beanRow(91.5, 8.5, 2),
+    { x: 96.5, y: 8.5 },
+    ...beanRow(99.5, 5.5, 2),
+    { x: 104.5, y: 2.5 },
+    { x: 107.5, y: 2.5 },
+    ...beanRow(115.5, 9.5, 2),
+    ...beanRow(124.5, 7.5, 2),
+    { x: 149, y: 10.5 },
+    ...beanRow(155.5, 8.5, 2),
   ],
   quips: [
     { x: 8, en: 'Shoot red barrels to shred whole packs!', de: 'Schieß auf rote Fässer für fette Explosionen!' },
@@ -366,6 +407,10 @@ const LEVEL_2: LevelConfig = {
     { x: 150, y: 12, w: 2, h: 2, kind: 'crate' },
     { x: 156, y: 10, w: 8, kind: 'oneway' },
     { x: 168, y: 10, w: 8, kind: 'oneway' },
+    // Secret high chain (Golden Mug #3) + hidden 1-UP ledge
+    { x: 133, y: 6, w: 4, kind: 'oneway' },
+    { x: 128, y: 4, w: 4, kind: 'oneway' },
+    { x: 164, y: 7, w: 4, kind: 'oneway' },
   ],
   enemies: [
     { x: 13, y: 13, kind: 'jogger', patrolRadius: 50 },
@@ -414,8 +459,59 @@ const LEVEL_2: LevelConfig = {
     { x: 172, y: 8.5, kind: 'spread' },
   ],
   checkpoints: [
-    { id: 1, x: 79, y: 14, labelEn: 'TOLL BOOTH', labelDe: 'MAUTSTELLE' },
-    { id: 2, x: 145, y: 14, labelEn: 'EXIT RAMP', labelDe: 'AUSFAHRT' },
+    { id: 1, x: 82, y: 14, labelEn: 'TOLL BOOTH', labelDe: 'MAUTSTELLE' },
+  ],
+  mugs: [
+    { x: 35, y: 8.5 }, // #0: overpass left of the crate tower
+    { x: 71, y: 6.5 }, // #1: top of the cargo catwalk chain
+    { x: 130, y: 2.5 }, // #2: secret sky chain past the laser pickup
+  ],
+  beans: [
+    // ground rows & pit arcs
+    ...beanRow(5, 12.5, 4),
+    ...beanArc(17.6, 12.8, 4.8, 2.4, 5),
+    ...beanRow(24, 12.5, 3),
+    ...beanRow(35, 12.5, 3),
+    ...beanRow(50, 12.5, 3),
+    ...beanRow(66, 12.5, 4),
+    ...beanArc(72.6, 12.8, 5.8, 2.6, 5),
+    ...beanRow(79, 12.5, 3),
+    ...beanRow(87.5, 12.5, 2),
+    ...beanRow(99, 12.5, 3),
+    ...beanRow(113, 12.5, 2),
+    ...beanRow(123, 12.5, 2),
+    ...beanRow(132, 12.5, 3),
+    ...beanRow(143, 12.5, 2),
+    ...beanRow(152.5, 12.5, 2),
+    ...beanRow(164, 12.5, 2),
+    ...beanRow(176, 12.5, 3),
+    // platform rows
+    { x: 17.5, y: 9.5 },
+    { x: 21.5, y: 9.5 },
+    { x: 27.5, y: 10.5 },
+    { x: 32.5, y: 8.5 },
+    { x: 43, y: 9.5 },
+    { x: 45, y: 9.5 },
+    { x: 53.5, y: 10.5 },
+    { x: 59.5, y: 8.5 },
+    { x: 67.5, y: 6.5 },
+    { x: 86.5, y: 10.5 },
+    { x: 90.5, y: 7.5 },
+    { x: 96.5, y: 7.5 },
+    { x: 106, y: 9.5 },
+    { x: 110, y: 9.5 },
+    { x: 117, y: 8.5 },
+    { x: 126.5, y: 6.5 },
+    { x: 133.5, y: 4.5 },
+    { x: 131.5, y: 2.5 },
+    { x: 138, y: 9.5 },
+    { x: 150.5, y: 10.5 },
+    { x: 160.5, y: 8.5 },
+    { x: 169, y: 8.5 },
+    { x: 164.5, y: 5.5 },
+  ],
+  extraLives: [
+    { x: 166, y: 5.5 }, // hidden ledge above the exit-side overpass
   ],
   quips: [
     { x: 7, en: 'Rush hour traffic has never been this bloody.', de: 'Berufsverkehr war noch nie so blutig.' },
@@ -490,6 +586,9 @@ const LEVEL_3: LevelConfig = {
     { x: 150, y: 10, w: 8, kind: 'oneway' },
     { x: 162, y: 8, w: 8, kind: 'oneway' },
     { x: 174, y: 10, w: 8, kind: 'oneway' },
+    // Secret balcony chain above the laser balcony (Golden Mug #3)
+    { x: 122, y: 6, w: 4, kind: 'oneway' },
+    { x: 127, y: 4, w: 4, kind: 'oneway' },
   ],
   enemies: [
     { x: 15, y: 10, kind: 'spitter', patrolRadius: 18 },
@@ -538,8 +637,55 @@ const LEVEL_3: LevelConfig = {
     { x: 166, y: 6.5, kind: 'rapid' },
   ],
   checkpoints: [
-    { id: 1, x: 65, y: 14, labelEn: 'LATTE ALLEY', labelDe: 'LATTE-GASSE' },
-    { id: 2, x: 138, y: 14, labelEn: 'ESPRESSO PLAZA', labelDe: 'ESPRESSO-PLATZ' },
+    { id: 1, x: 86, y: 14, labelEn: 'LATTE ALLEY', labelDe: 'LATTE-GASSE' },
+  ],
+  mugs: [
+    { x: 24.5, y: 7.5 }, // #0: top neon balcony off the first awnings
+    { x: 86, y: 6.5 }, // #1: high balcony above the coffee pickup
+    { x: 129, y: 2.5 }, // #2: secret sky balconies past the laser pickup
+  ],
+  beans: [
+    // ground rows & pit arcs
+    ...beanRow(6, 12.5, 5),
+    ...beanArc(25.6, 12.8, 5.8, 2.6, 6),
+    ...beanRow(42, 12.5, 3),
+    ...beanRow(52, 12.5, 4),
+    ...beanRow(63, 12.5, 2),
+    ...beanRow(82, 12.5, 2),
+    ...beanRow(91, 12.5, 2),
+    ...beanArc(92.6, 12.8, 5.8, 2.6, 6),
+    ...beanRow(109, 12.5, 2),
+    { x: 120, y: 12.5 },
+    ...beanRow(128, 12.5, 2),
+    ...beanArc(129.6, 12.8, 6.8, 1.4, 6),
+    ...beanRow(137, 12.5, 4),
+    ...beanRow(146.5, 12.5, 3),
+    { x: 158, y: 12.5 },
+    { x: 170, y: 12.5 },
+    ...beanRow(182, 12.5, 4),
+    // platform rows
+    { x: 12.5, y: 9.5 },
+    { x: 20.5, y: 7.5 },
+    { x: 46, y: 7.5 },
+    { x: 57, y: 9.5 },
+    { x: 61, y: 9.5 },
+    { x: 68.5, y: 10.5 },
+    { x: 75, y: 8.5 },
+    { x: 79, y: 8.5 },
+    { x: 90, y: 6.5 },
+    { x: 103, y: 9.5 },
+    { x: 112.5, y: 7.5 },
+    { x: 113.5, y: 7.5 },
+    { x: 123, y: 9.5 },
+    { x: 123, y: 4.5 },
+    { x: 127.5, y: 2.5 },
+    { x: 131, y: 8.5 },
+    { x: 134, y: 8.5 },
+    { x: 144.5, y: 10.5 },
+    { x: 150.5, y: 8.5 },
+    { x: 156, y: 8.5 },
+    { x: 163, y: 6.5 },
+    { x: 175, y: 8.5 },
   ],
   quips: [
     { x: 7, en: 'They only serve DECAF now?! Burn it all down!', de: 'Die servieren nur noch KOFFEINFREI?! Alles niederbrennen!' },
@@ -615,6 +761,10 @@ const LEVEL_4: LevelConfig = {
     { x: 155, y: 10, w: 8, kind: 'oneway' },
     { x: 166, y: 8, w: 8, kind: 'oneway' },
     { x: 177, y: 10, w: 8, kind: 'oneway' },
+    // Secret executive sky chain (Golden Mug #3) + hidden 1-UP ledge
+    { x: 126, y: 6, w: 4, kind: 'oneway' },
+    { x: 131, y: 4, w: 4, kind: 'oneway' },
+    { x: 161, y: 5, w: 3, kind: 'oneway' },
   ],
   enemies: [
     { x: 17, y: 13, kind: 'brute', patrolRadius: 48 },
@@ -667,8 +817,60 @@ const LEVEL_4: LevelConfig = {
     { x: 180, y: 8.5, kind: 'rapid' },
   ],
   checkpoints: [
-    { id: 1, x: 66, y: 14, labelEn: 'HR DEPARTMENT', labelDe: 'PERSONALABTEILUNG' },
-    { id: 2, x: 142, y: 14, labelEn: 'SERVER ROOM', labelDe: 'SERVERRAUM' },
+    { id: 1, x: 112, y: 14, labelEn: 'HR DEPARTMENT', labelDe: 'PERSONALABTEILUNG' },
+  ],
+  mugs: [
+    { x: 12.5, y: 10.5 }, // #0: cubicle crate by the entrance
+    { x: 48, y: 7.5 }, // #1: high corporate catwalk above the spread pickup
+    { x: 132.5, y: 2.5 }, // #2: secret sky chain above the laser catwalk
+  ],
+  beans: [
+    // ground rows & pit arcs
+    ...beanRow(5, 12.5, 4),
+    ...beanRow(15, 12.5, 3),
+    ...beanRow(31, 12.5, 3),
+    ...beanRow(43, 12.5, 3),
+    ...beanRow(54, 12.5, 2),
+    ...beanRow(65, 12.5, 4),
+    ...beanRow(73.5, 12.5, 3),
+    ...beanRow(85, 12.5, 2),
+    { x: 93, y: 12.5 },
+    ...beanRow(101, 12.5, 4),
+    ...beanRow(114, 12.5, 2),
+    ...beanRow(125, 12.5, 2),
+    ...beanArc(133.6, 12.8, 6.8, 1.2, 6),
+    ...beanRow(141, 12.5, 3),
+    ...beanRow(152, 12.5, 2),
+    ...beanRow(163, 12.5, 2),
+    ...beanRow(174, 12.5, 2),
+    ...beanRow(185, 12.5, 3),
+    // platform rows
+    { x: 13.5, y: 10.5 },
+    { x: 23.5, y: 9.5 },
+    { x: 28.5, y: 9.5 },
+    { x: 46.5, y: 7.5 },
+    { x: 52.5, y: 7.5 },
+    { x: 58, y: 9.5 },
+    { x: 70.5, y: 10.5 },
+    { x: 71.5, y: 10.5 },
+    { x: 77.5, y: 8.5 },
+    { x: 83, y: 8.5 },
+    { x: 87.5, y: 6.5 },
+    { x: 95, y: 9.5 },
+    { x: 107, y: 8.5 },
+    { x: 117.5, y: 6.5 },
+    { x: 118.5, y: 6.5 },
+    { x: 126.5, y: 4.5 },
+    { x: 131.5, y: 2.5 },
+    { x: 136, y: 8.5 },
+    { x: 150.5, y: 10.5 },
+    { x: 157, y: 8.5 },
+    { x: 167, y: 6.5 },
+    { x: 178, y: 8.5 },
+    { x: 163.5, y: 3.5 },
+  ],
+  extraLives: [
+    { x: 162, y: 3.5 }, // hidden ledge above the catwalk before the server room
   ],
   quips: [
     { x: 8, en: 'Heavy Metal mode! Time for an executive layoff!', de: 'Heavy-Metal-Modus! Zeit für Massenentlassungen!' },
@@ -749,6 +951,10 @@ const LEVEL_5: LevelConfig = {
     { x: 162, y: 11, w: 7, kind: 'oneway' },
     { x: 175, y: 10, w: 8, kind: 'oneway' },
     { x: 186, y: 8, w: 8, kind: 'oneway' },
+    // Secret rooftop sky chain (Golden Mug #3) + hidden 1-UP ledge
+    { x: 121, y: 6, w: 4, kind: 'oneway' },
+    { x: 126, y: 4, w: 4, kind: 'oneway' },
+    { x: 143, y: 9, w: 3, kind: 'oneway' },
   ],
   enemies: [
     { x: 15, y: 13, kind: 'brute', patrolRadius: 48 },
@@ -804,8 +1010,63 @@ const LEVEL_5: LevelConfig = {
     { x: 196, y: 12.5, kind: 'spread' },
   ],
   checkpoints: [
-    { id: 1, x: 61, y: 14, labelEn: 'SKYBRIDGE', labelDe: 'HIMMELSBRÜCKE' },
-    { id: 2, x: 135, y: 14, labelEn: 'HELIPAD STAIRS', labelDe: 'HELIPAD-TREPPE' },
+    { id: 1, x: 105, y: 14, labelEn: 'SKYBRIDGE', labelDe: 'HIMMELSBRÜCKE' },
+  ],
+  mugs: [
+    { x: 65, y: 10.5 }, // #0: on the crate by the steel catwalks
+    { x: 48, y: 6.5 }, // #1: high rooftop catwalk above the laser pickup
+    { x: 127.5, y: 2.5 }, // #2: secret sky chain over the pit catwalk
+  ],
+  beans: [
+    // ground rows
+    ...beanRow(5, 12.5, 4),
+    ...beanRow(13, 12.5, 4),
+    ...beanRow(29, 12.5, 4),
+    ...beanRow(40, 12.5, 3),
+    ...beanRow(59, 12.5, 4),
+    ...beanRow(66.5, 12.5, 4),
+    ...beanRow(94, 12.5, 4),
+    ...beanRow(108, 12.5, 2),
+    ...beanRow(119, 12.5, 2),
+    ...beanRow(133, 12.5, 4),
+    ...beanRow(142.5, 12.5, 3),
+    ...beanRow(154, 12.5, 2),
+    ...beanRow(169, 12.5, 4),
+    { x: 183, y: 12.5 },
+    ...beanRow(194, 12.5, 2),
+    ...beanRow(198, 12.5, 3),
+    // platform rows
+    { x: 21.5, y: 9.5 },
+    { x: 27, y: 9.5 },
+    { x: 34, y: 8.5 },
+    { x: 44, y: 6.5 },
+    { x: 52, y: 9.5 },
+    { x: 57, y: 9.5 },
+    { x: 71, y: 8.5 },
+    { x: 77, y: 8.5 },
+    { x: 81, y: 6.5 },
+    { x: 88, y: 9.5 },
+    { x: 92, y: 9.5 },
+    { x: 101, y: 8.5 },
+    { x: 106, y: 8.5 },
+    { x: 112, y: 6.5 },
+    { x: 117, y: 6.5 },
+    { x: 122, y: 9.5 },
+    { x: 122, y: 4.5 },
+    { x: 126.5, y: 2.5 },
+    { x: 128, y: 8.5 },
+    { x: 145.5, y: 7.5 },
+    { x: 147, y: 8.5 },
+    { x: 157, y: 6.5 },
+    { x: 161, y: 6.5 },
+    { x: 163, y: 9.5 },
+    { x: 176, y: 8.5 },
+    { x: 181, y: 8.5 },
+    { x: 187, y: 6.5 },
+    { x: 192, y: 6.5 },
+  ],
+  extraLives: [
+    { x: 144, y: 7.5 }, // hidden ledge behind the helipad stairs crate
   ],
   quips: [
     { x: 8, en: 'Blood moon rising... the helipad is right ahead!', de: 'Blutmond steigt auf... der Landeplatz liegt direkt vor uns!' },
@@ -847,6 +1108,8 @@ const LEVEL_6_BOSS: LevelConfig = {
     { x: 3, y: 10, w: 6, kind: 'oneway' },
     { x: 21, y: 10, w: 6, kind: 'oneway' },
     { x: 11, y: 7, w: 8, kind: 'oneway' },
+    // Hidden top catwalk for Golden Mug #3
+    { x: 13, y: 4, w: 4, kind: 'oneway' },
   ],
   enemies: [],
   barrels: [{ x: 15, y: 14 }],
@@ -855,6 +1118,25 @@ const LEVEL_6_BOSS: LevelConfig = {
     { x: 24, y: 8.5, kind: 'laser' },
   ],
   checkpoints: [],
+  mugs: [
+    { x: 4.5, y: 8.5 }, // #0: left catwalk
+    { x: 17, y: 5.5 }, // #1: top-center catwalk, right edge
+    { x: 14.5, y: 2.5 }, // #2: hidden catwalk above the center
+  ],
+  beans: [
+    ...beanRow(1.5, 12.5, 2),
+    ...beanRow(9, 12.5, 2),
+    { x: 3.5, y: 8.5 },
+    { x: 7.5, y: 8.5 },
+    { x: 11.5, y: 5.5 },
+    { x: 12.5, y: 5.5 },
+    { x: 13.5, y: 5.5 },
+    { x: 13.5, y: 2.5 },
+    { x: 16.5, y: 2.5 },
+    { x: 21.5, y: 8.5 },
+    { x: 22.5, y: 8.5 },
+    { x: 26, y: 8.5 },
+  ],
   quips: [],
   props: [
     { x: 2, y: 14, texture: 'prop-lamp' },

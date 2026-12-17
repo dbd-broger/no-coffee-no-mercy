@@ -7,7 +7,7 @@ import {
   levelNumberInWorld,
   worldOfLevel,
 } from '../data/levels';
-import { SaveManager } from '../systems/SaveManager';
+import { MUGS_PER_LEVEL, SaveManager } from '../systems/SaveManager';
 import { SoundEngine, MusicTrack } from '../audio/SoundEngine';
 import { InputManager } from '../systems/InputManager';
 import { enterFullscreen, isFullscreen, toggleFullscreen } from '../systems/Fullscreen';
@@ -49,6 +49,11 @@ export class TitleScene extends Phaser.Scene {
 
   private infoTitle!: Phaser.GameObjects.Text;
   private infoSub!: Phaser.GameObjects.Text;
+  private dockMugIcons: Array<Phaser.GameObjects.Image | Phaser.GameObjects.Text> = [];
+  private dockMugSlots: Phaser.GameObjects.Rectangle[] = [];
+  private dockMugIconIsImage = false;
+  private dockMugCountText!: Phaser.GameObjects.Text;
+  private dockWorldMugsText!: Phaser.GameObjects.Text;
   private playBtnLabel!: Phaser.GameObjects.Text;
   private playBtnRect!: Phaser.GameObjects.Rectangle;
   private toastText!: Phaser.GameObjects.Text;
@@ -105,6 +110,8 @@ export class TitleScene extends Phaser.Scene {
     this.roadGraphics = null;
     this.selectedIdx = 0;
     this.lightningTimer = 3200;
+    this.dockMugIcons = [];
+    this.dockMugSlots = [];
 
     const justUnlocked = SaveManager.consumeJustUnlocked();
 
@@ -345,6 +352,41 @@ export class TitleScene extends Phaser.Scene {
 
       container.add([circle, numText, biome]);
 
+      // 3 tiny Golden Mug icons under each node (gold = saved, dark = still missing)
+      const nodeMugs = SaveManager.getLevelMugs(lvl.id);
+      const mugRowY = radius + 31;
+      const mugTexOk = this.textures.exists('icon-mug');
+      for (let mi = 0; mi < 3; mi++) {
+        const mx = (mi - 1) * 19;
+        const hasMug = nodeMugs[mi];
+        const slot = this.add
+          .rectangle(mx, mugRowY, 18, 18, 0x0d0914, unlocked ? 0.8 : 0.5)
+          .setStrokeStyle(
+            1,
+            hasMug ? 0xffbe3b : 0x5a5575,
+            hasMug ? (unlocked ? 0.95 : 0.5) : unlocked ? 0.7 : 0.4,
+          );
+        container.add(slot);
+        if (mugTexOk) {
+          const mugIcon = this.add
+            .image(mx, mugRowY, 'icon-mug', hasMug ? 1 : 0)
+            .setScale(1.15)
+            .setAlpha(hasMug ? (unlocked ? 1 : 0.55) : unlocked ? 1 : 0.5);
+          container.add(mugIcon);
+        } else {
+          const mugTxt = this.add
+            .text(mx, mugRowY, hasMug ? '★' : '☆', {
+              fontFamily: UI_FONT,
+              fontSize: '13px',
+              fontStyle: 'bold',
+              color: hasMug ? '#ffbe3b' : unlocked ? '#8a86a0' : '#3f3a55',
+            })
+            .setResolution(2)
+            .setOrigin(0.5);
+          container.add(mugTxt);
+        }
+      }
+
       // Padlock on locked nodes OR animated victory coffee flag on cleared nodes!
       if (!unlocked) {
         const lock = this.add.image(16, -14, 'map-lock').setScale(1.25);
@@ -415,6 +457,7 @@ export class TitleScene extends Phaser.Scene {
 
     // === WORLD 1 / WORLD 2 TABS (under the title bar, clear of utility buttons) ===
     this.buildWorldTabs(t);
+    this.buildMapStatsPill(world);
 
     // Compact top-right utility buttons (with 2 separate SFX & MUSIC mute buttons!)
     const utilY = 42;
@@ -520,7 +563,7 @@ export class TitleScene extends Phaser.Scene {
     this.add.rectangle(W / 2, 432, W, 3, accent, 0.85).setDepth(20);
 
     this.infoTitle = this.add
-      .text(26, 444, '', {
+      .text(26, 446, '', {
         fontFamily: UI_FONT,
         fontSize: '23px',
         fontStyle: 'bold',
@@ -530,7 +573,7 @@ export class TitleScene extends Phaser.Scene {
       .setDepth(21);
 
     this.infoSub = this.add
-      .text(26, 474, '', {
+      .text(26, 472, '', {
         fontFamily: MONO_FONT,
         fontSize: '13px',
         color: '#e6ecf2',
@@ -538,9 +581,73 @@ export class TitleScene extends Phaser.Scene {
       .setResolution(2)
       .setDepth(21);
 
+    // Selected level Golden Mugs (3 icons + count) and world total
+    this.dockMugIcons = [];
+    this.dockMugSlots = [];
+    const dockMugY = 497;
+    const dockMugTexOk = this.textures.exists('icon-mug');
+    this.dockMugIconIsImage = dockMugTexOk;
+    for (let i = 0; i < 3; i++) {
+      const mx = 35 + i * 23;
+      this.dockMugSlots.push(
+        this.add
+          .rectangle(mx, dockMugY, 21, 21, 0x0d0914, 0.85)
+          .setStrokeStyle(1, 0x5a5575, 0.8)
+          .setDepth(21),
+      );
+      if (dockMugTexOk) {
+        this.dockMugIcons.push(
+          this.add.image(mx, dockMugY, 'icon-mug', 0).setScale(1.4).setDepth(21),
+        );
+      } else {
+        this.dockMugIcons.push(
+          this.add
+            .text(mx, dockMugY, '☆', {
+              fontFamily: UI_FONT,
+              fontSize: '18px',
+              fontStyle: 'bold',
+              color: '#4a445e',
+            })
+            .setResolution(2)
+            .setOrigin(0.5)
+            .setDepth(21),
+        );
+      }
+    }
+    this.dockMugCountText = this.add
+      .text(98, dockMugY, '0/3', {
+        fontFamily: MONO_FONT,
+        fontSize: '13px',
+        fontStyle: 'bold',
+        color: '#fff7e8',
+      })
+      .setResolution(2)
+      .setOrigin(0, 0.5)
+      .setDepth(21);
+    this.add
+      .text(130, dockMugY, '•', {
+        fontFamily: MONO_FONT,
+        fontSize: '13px',
+        fontStyle: 'bold',
+        color: '#6e6a87',
+      })
+      .setResolution(2)
+      .setOrigin(0.5)
+      .setDepth(21);
+    this.dockWorldMugsText = this.add
+      .text(142, dockMugY, '', {
+        fontFamily: MONO_FONT,
+        fontSize: '13px',
+        fontStyle: 'bold',
+        color: '#ffbe3b',
+      })
+      .setResolution(2)
+      .setOrigin(0, 0.5)
+      .setDepth(21);
+
     this.lastPadState = InputManager.isGamepadConnected();
     this.hintText = this.add
-      .text(26, 504, this.lastPadState ? t.controlsGamepad : t.controlsDesktop, {
+      .text(26, 521, this.lastPadState ? t.controlsGamepad : t.controlsDesktop, {
         fontFamily: UI_FONT,
         fontSize: '12px',
         color: this.lastPadState ? '#a8ff3e' : '#a3a2bd',
@@ -628,6 +735,78 @@ export class TitleScene extends Phaser.Scene {
     this.bgMid = this.add.tileSprite(W / 2, H / 2 - 20, 480, 270, midKey).setScale(2).setAlpha(0.62).setDepth(2);
     // Toxic green atmospheric wash over the jungle skyline
     this.add.rectangle(W / 2, H / 2, W, H, 0x0a3a2a, 0.22).setDepth(2.5);
+  }
+
+  private buildMapStatsPill(world: WorldId): void {
+    const lives = SaveManager.getLives();
+    const beans = SaveManager.getBeans();
+    const accent = world === 1 ? 0xffbe3b : 0xa8ff3e;
+    const c = this.add.container(634, 102).setDepth(21);
+
+    let lifeIcon: Phaser.GameObjects.Image | Phaser.GameObjects.Text;
+    if (this.textures.exists('icon-life')) {
+      lifeIcon = this.add.image(0, 0, 'icon-life').setScale(1.3);
+    } else {
+      lifeIcon = this.add
+        .text(0, 0, '♥', {
+          fontFamily: UI_FONT,
+          fontSize: '16px',
+          fontStyle: 'bold',
+          color: '#ff4d6a',
+        })
+        .setResolution(2)
+        .setOrigin(0.5);
+    }
+    const lifeTxt = this.add
+      .text(0, 0, `x${lives}`, {
+        fontFamily: MONO_FONT,
+        fontSize: '14px',
+        fontStyle: 'bold',
+        color: '#fff7e8',
+      })
+      .setResolution(2)
+      .setOrigin(0, 0.5);
+
+    let beanIcon: Phaser.GameObjects.Image | Phaser.GameObjects.Text;
+    if (this.textures.exists('icon-bean')) {
+      beanIcon = this.add.image(0, 0, 'icon-bean').setScale(1.4);
+    } else {
+      beanIcon = this.add
+        .text(0, 0, '●', {
+          fontFamily: UI_FONT,
+          fontSize: '14px',
+          fontStyle: 'bold',
+          color: '#c98a2b',
+        })
+        .setResolution(2)
+        .setOrigin(0.5);
+    }
+    const beanTxt = this.add
+      .text(0, 0, `${beans}/100`, {
+        fontFamily: MONO_FONT,
+        fontSize: '13px',
+        fontStyle: 'bold',
+        color: '#ffd36b',
+      })
+      .setResolution(2)
+      .setOrigin(0, 0.5);
+
+    const lw = lifeIcon.displayWidth;
+    const bw = beanIcon.displayWidth;
+    const totalW = lw + 5 + lifeTxt.width + 16 + bw + 5 + beanTxt.width;
+    let x = -totalW / 2;
+    lifeIcon.setPosition(x + lw / 2, 0);
+    x += lw + 5;
+    lifeTxt.setPosition(x, 0);
+    x += lifeTxt.width + 16;
+    beanIcon.setPosition(x + bw / 2, 0);
+    x += bw + 5;
+    beanTxt.setPosition(x, 0);
+
+    const bg = this.add
+      .rectangle(0, 0, totalW + 30, 30, 0x0d0914, 0.94)
+      .setStrokeStyle(2, accent, 0.75);
+    c.add([bg, lifeIcon, lifeTxt, beanIcon, beanTxt]);
   }
 
   private buildWorldTabs(t: ReturnType<typeof SaveManager.t>): void {
@@ -1149,6 +1328,35 @@ export class TitleScene extends Phaser.Scene {
       ? `✓ ${t.cleared} • ${(stats.bestTimeMs! / 1000).toFixed(1)}s • ${stats.zombiesSplatted} ${t.splats}   |   ${bossLabel}`
       : bossLabel;
     this.infoSub.setText(statStr);
+
+    // Golden Mugs for selected level + world total
+    const mugs = SaveManager.getLevelMugs(lvl.id);
+    const unlocked = SaveManager.isLevelUnlocked(lvl.id);
+    for (let i = 0; i < 3; i++) {
+      const icon = this.dockMugIcons[i];
+      if (!icon) continue;
+      const has = mugs[i];
+      const slot = this.dockMugSlots[i];
+      if (slot) {
+        slot.setStrokeStyle(1, has ? 0xffbe3b : 0x5a5575, has ? (unlocked ? 0.95 : 0.5) : unlocked ? 0.7 : 0.4);
+        slot.setAlpha(unlocked ? 1 : 0.55);
+      }
+      if (this.dockMugIconIsImage) {
+        const img = icon as Phaser.GameObjects.Image;
+        img.setFrame(has ? 1 : 0);
+        img.setAlpha(has ? (unlocked ? 1 : 0.55) : unlocked ? 1 : 0.5);
+      } else {
+        const txt = icon as Phaser.GameObjects.Text;
+        txt.setText(has ? '★' : '☆');
+        txt.setColor(has ? '#ffbe3b' : '#8a86a0');
+        txt.setAlpha(unlocked ? 1 : 0.5);
+      }
+    }
+    this.dockMugCountText.setText(`${mugs.filter(Boolean).length}/3`);
+    const worldIds = this.levels.map((l) => l.id);
+    const worldMugs = SaveManager.countMugs(worldIds);
+    const worldMugTotal = worldIds.length * MUGS_PER_LEVEL;
+    this.dockWorldMugsText.setText(`${t.mugsLabel} ${worldMugs}/${worldMugTotal}`);
 
     const playTag = this.world === 1
       ? `${levelNumberInWorld(lvl.id)}`

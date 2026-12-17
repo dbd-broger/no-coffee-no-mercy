@@ -41,6 +41,7 @@ export class MiniBoss extends Phaser.Physics.Arcade.Sprite {
   public dead = false;
 
   private homeX: number;
+  private homeY: number;
   private dir: -1 | 1 = -1;
   private aiState: 'idle' | 'windup' | 'attack' = 'idle';
   private stateTimer = 0;
@@ -94,6 +95,7 @@ export class MiniBoss extends Phaser.Physics.Arcade.Sprite {
     this.maxHp = hp;
     this.hp = hp;
     this.homeX = x;
+    this.homeY = y;
     this.enemyBullets = enemyBullets;
     this.onSummonHelper = onSummonHelper;
     this.onDefeated = onDefeated;
@@ -115,6 +117,46 @@ export class MiniBoss extends Phaser.Physics.Arcade.Sprite {
     const key = `mb${v}-${kind}`;
     if (scene.textures.exists(key)) return key;
     return `mb${((v - 1) % 5) + 1}-${kind}`;
+  }
+
+  /**
+   * Player died before defeating this mini-boss: send it back to its spawn,
+   * at full HP and asleep (fight not yet triggered). A defeated mini-boss is
+   * never reset (GameScene only calls this while `active && !dead`).
+   */
+  public resetToSpawn(): void {
+    if (this.dead || !this.active) return;
+    this.hp = this.maxHp;
+    this.activeFight = false;
+    this.airborne = false;
+    this.leftGround = false;
+    this.spraying = false;
+    this.sprayLeft = 0;
+    this.sprayTimer = 0;
+    this.shotLeft = 0;
+    this.shotTimer = 0;
+    this.whipCount = 0;
+    this.aiState = 'idle';
+    this.stateTimer = 0;
+    this.attackCooldown = 1100;
+    this.attackIndex = 0;
+    this.pendingAttack = 0;
+    this.attackCooldownAfter = 1400;
+    this.dir = -1;
+    this.scene.tweens.killTweensOf(this);
+    this.clearTint();
+    this.setAlpha(1);
+    this.setVisible(true);
+    this.setFlipX(false);
+    const body = this.body as Phaser.Physics.Arcade.Body;
+    if (body) {
+      body.enable = true;
+      body.setVelocity(0, 0);
+      body.reset(this.homeX, this.homeY);
+    } else {
+      this.setPosition(this.homeX, this.homeY);
+    }
+    this.play(MiniBoss.tex(this.scene, this.variant, 'walk'), true);
   }
 
   /** Telegraph flash colour per World 2 boss. */
