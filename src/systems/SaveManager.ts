@@ -14,6 +14,8 @@ export interface SaveData {
   unlockedLevel: number; // Super Mario progression: starts at 1, unlocks up to 12 (7-12 = World 2)!
   lastSelectedLevel: number;
   justUnlockedLevel: number | null; // triggers unlock animation on WorldMap!
+  world2IntroSeen: boolean; // World 2 intro cutscene plays once
+  lastSelectedWorld: 1 | 2; // overworld map remembers the last viewed world
   activeLevel: number;
   activeCheckpoint: number;
   levelStats: Record<number, LevelStats>;
@@ -41,6 +43,8 @@ function createDefaultSave(): SaveData {
     unlockedLevel: 1,
     lastSelectedLevel: 1,
     justUnlockedLevel: null,
+    world2IntroSeen: false,
+    lastSelectedWorld: 1,
     activeLevel: 1,
     activeCheckpoint: 0,
     levelStats: {},
@@ -70,6 +74,8 @@ class SaveManagerImpl {
       return {
         ...def,
         ...parsed,
+        world2IntroSeen: Boolean(parsed.world2IntroSeen),
+        lastSelectedWorld: parsed.lastSelectedWorld === 2 ? 2 : 1,
         levelStats: { ...def.levelStats, ...(parsed.levelStats ?? {}) },
         settings: { ...def.settings, ...(parsed.settings ?? {}) },
       };
@@ -109,6 +115,17 @@ class SaveManagerImpl {
     this.persist();
   }
 
+  markWorld2IntroSeen(): void {
+    this.data.world2IntroSeen = true;
+    this.persist();
+  }
+
+  setLastSelectedWorld(world: 1 | 2): void {
+    if (this.data.lastSelectedWorld === world) return;
+    this.data.lastSelectedWorld = world;
+    this.persist();
+  }
+
   setLastSelectedLevel(level: number): void {
     this.data.lastSelectedLevel = level;
     this.persist();
@@ -125,6 +142,12 @@ class SaveManagerImpl {
 
   isLevelUnlocked(level: number): boolean {
     return level <= this.data.unlockedLevel;
+  }
+
+  /** World 1 is always open; World 2 unlocks once level 6 (the Doom-Mech) is cleared. */
+  isWorldUnlocked(world: 1 | 2): boolean {
+    if (world === 1) return true;
+    return this.data.unlockedLevel >= 7;
   }
 
   saveCheckpoint(level: number, checkpointIndex: number): void {
@@ -158,6 +181,7 @@ class SaveManagerImpl {
       this.data.unlockedLevel = level + 1;
       this.data.justUnlockedLevel = level + 1;
       this.data.lastSelectedLevel = level + 1;
+      this.data.lastSelectedWorld = level + 1 >= 7 ? 2 : 1;
       unlockedNew = true;
     }
 

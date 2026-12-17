@@ -50,7 +50,28 @@ interface SongSpec {
   // Lead melody index patterns (32 steps each for Verse, Chorus, Solo, Breakdown; -1 = rest)
   leadSections: number[][];
   // Drum groove style
-  drumStyle: 'doom' | 'thrash' | 'biker' | 'industrial' | 'groove' | 'melodeath' | 'boss';
+  drumStyle:
+    | 'doom'
+    | 'thrash'
+    | 'biker'
+    | 'industrial'
+    | 'groove'
+    | 'melodeath'
+    | 'boss'
+    // World 2 styles
+    | 'tribal'
+    | 'sludge'
+    | 'grind'
+    | 'cyber'
+    | 'blast'
+    | 'symphonic';
+  // --- Optional World-2 extra voices (omitted on World 1 songs => identical output) ---
+  // Sustained pad / choir drone at every bar start
+  pad?: 'doom' | 'choir' | 'strings';
+  // Two-tone klaxon synth (lvl10 cyber-thrash)
+  alarm?: boolean;
+  // Light extra percussion layer: jungle toms/wood (map2), anvil clangs (lvl9), timpani rolls (boss2)
+  perc?: 'tribal' | 'steel' | 'timp';
 }
 
 const SONGS: Partial<Record<Exclude<MusicTrack, 'none'>, SongSpec>> = {
@@ -230,14 +251,192 @@ const SONGS: Partial<Record<Exclude<MusicTrack, 'none'>, SongSpec>> = {
   },
 };
 
-// === WORLD 2 SONGS (PLACEHOLDERS: reuse World 1 specs until composed) ===
-SONGS.map2 = SONGS.map;
-SONGS.lvl7 = SONGS.lvl1;
-SONGS.lvl8 = SONGS.lvl3;
-SONGS.lvl9 = SONGS.lvl4;
-SONGS.lvl10 = SONGS.lvl2;
-SONGS.lvl11 = SONGS.lvl5;
-SONGS.boss2 = SONGS.boss;
+// === WORLD 2 SONGS: VITABEAN PLANTATION (each with its own LOCKED BPM + sound) ===
+// Every track is 16 bars: Verse A (0-3), Verse B (4-7), Chorus (8-11), Solo/Breakdown (12-15).
+Object.assign(SONGS, {
+  // === WORLD 2 MAP: Ominous Jungle Doom (100 BPM, E phrygian, doom pad + tribal toms, ~38s loop) ===
+  map2: {
+    bpm: 100,
+    roots: [
+      N.E2, N.E2, N.F2, N.E2,
+      N.E2, N.G2, N.F2, N.D2,
+      N.C2, N.D2, N.E2, N.F2,
+      N.E2, N.F2, N.D2, N.Bb1,
+    ],
+    rhythmSections: [
+      [2, 0, 0, 0, 1, 0, 1, 0, 2, 0, 0, 1, 0, 0, 3, 0],
+      [2, 0, 0, 0, 2, 0, 1, 1, 2, 0, 0, 0, 3, 0, 1, 1],
+      [2, 0, 2, 0, 0, 1, 2, 0, 2, 0, 2, 0, 0, 0, 3, 0],
+      [2, 1, 0, 0, 2, 1, 0, 0, 3, 0, 2, 0, 1, 1, 1, 1],
+    ],
+    leadScale: [N.E4, N.F4, N.G4, N.A4, N.B4, N.C5, N.D5, N.E5],
+    leadSections: [
+      [0, -1, -1, -1, -1, -1, 2, -1, 3, -1, -1, -1, 2, -1, -1, -1, 0, -1, -1, -1, -1, -1, 4, -1, 3, -1, -1, -1, 2, -1, -1, -1],
+      [5, -1, -1, -1, 4, -1, 3, -1, 2, -1, -1, -1, 0, -1, -1, -1, 5, -1, -1, -1, 6, -1, 5, -1, 4, -1, 3, -1, 2, -1, -1, -1],
+      [2, -1, -1, -1, 4, -1, -1, -1, 5, -1, 4, -1, 2, -1, -1, -1, 7, -1, -1, -1, 5, -1, 4, -1, 3, -1, 2, -1, 0, -1, -1, -1],
+      [7, -1, -1, -1, -1, -1, -1, -1, 6, -1, -1, -1, 5, -1, -1, -1, 4, -1, -1, -1, 3, -1, 2, -1, 0, -1, -1, -1, -1, -1, -1, -1],
+    ],
+    drumStyle: 'doom',
+    pad: 'doom',
+    perc: 'tribal',
+  },
+
+  // === LEVEL 7 (PLANTATION OF PLAGUE): Tribal-Drum Jungle Thrash (142 BPM, E phrygian, floor toms, ~27s loop) ===
+  lvl7: {
+    bpm: 142,
+    roots: [
+      N.E2, N.E2, N.F2, N.E2,
+      N.G2, N.F2, N.E2, N.D2,
+      N.C2, N.D2, N.F2, N.E2,
+      N.E2, N.F2, N.G2, N.Bb1,
+    ],
+    rhythmSections: [
+      [1, 1, 2, 0, 1, 1, 2, 0, 1, 1, 1, 2, 0, 2, 0, 0],
+      [1, 1, 2, 1, 1, 2, 3, 0, 1, 1, 2, 1, 1, 3, 0, 0],
+      [2, 0, 2, 0, 1, 1, 2, 0, 2, 0, 2, 0, 3, 0, 2, 0],
+      [1, 2, 1, 2, 1, 1, 2, 1, 3, 0, 1, 1, 2, 1, 3, 0],
+    ],
+    leadScale: [N.E4, N.F4, N.G4, N.A4, N.Bb4, N.C5, N.D5, N.E5],
+    leadSections: [
+      [0, 0, -1, 1, 2, -1, 1, 0, 0, 0, -1, 3, 2, -1, 1, -1, 0, 0, -1, 1, 4, -1, 3, 2, 1, -1, 2, 1, 0, -1, -1, -1],
+      [4, -1, 5, 4, 3, -1, 4, -1, 5, 4, 5, 6, 5, -1, -1, -1, 7, -1, 6, 5, 4, 3, 4, -1, 5, -1, 4, 3, 2, -1, 0, -1],
+      [7, -1, 7, 6, 5, -1, 4, 5, 6, -1, 7, -1, 4, -1, -1, -1, 7, 6, 5, 4, 5, 4, 3, 2, 4, 5, 6, 7, 7, -1, 4, -1],
+      [7, 6, 5, 4, 3, 2, 1, 0, 1, 2, 3, 4, 5, -1, 6, -1, 7, 6, 7, 5, 4, 3, 4, 2, 3, 4, 5, 6, 7, -1, 0, -1],
+    ],
+    drumStyle: 'tribal',
+  },
+
+  // === LEVEL 8 (TOXIC BOG): Sludge / Swamp Doom, half-time (96 BPM, D blues/tritone, low doom drone, ~40s loop) ===
+  lvl8: {
+    bpm: 96,
+    roots: [
+      N.D2, N.D2, N.F2, N.D2,
+      N.D2, N.Eb2, N.F2, N.C2,
+      N.Bb1, N.C2, N.D2, N.F2,
+      N.D2, N.Eb2, N.C2, N.Ab1,
+    ],
+    rhythmSections: [
+      [2, 0, 0, 0, 0, 0, 1, 0, 2, 0, 0, 1, 0, 1, 3, 0],
+      [1, 1, 2, 0, 0, 1, 1, 0, 1, 1, 2, 0, 0, 1, 3, 0],
+      [2, 0, 0, 2, 0, 0, 1, 1, 2, 0, 0, 2, 0, 0, 3, 0],
+      [2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 3, 3, 3, 0],
+    ],
+    leadScale: [N.D4, N.F4, N.G4, N.Ab4, N.A4, N.Bb4, N.C5, N.D5],
+    leadSections: [
+      [0, -1, -1, -1, -1, -1, -1, -1, 2, -1, -1, -1, 3, -1, -1, -1, 0, -1, -1, -1, -1, -1, -1, -1, 1, -1, -1, -1, 0, -1, -1, -1],
+      [3, -1, -1, -1, 2, -1, 1, -1, 0, -1, -1, -1, -1, -1, -1, -1, 4, -1, -1, -1, 5, -1, 4, -1, 3, -1, -1, -1, 2, -1, -1, -1],
+      [5, -1, -1, -1, -1, -1, 4, -1, 5, -1, -1, -1, 7, -1, -1, -1, 6, -1, 5, -1, 4, -1, -1, -1, 3, -1, 2, -1, 0, -1, -1, -1],
+      [7, -1, -1, -1, -1, -1, -1, -1, 6, -1, -1, -1, -1, -1, -1, -1, 5, -1, -1, -1, 4, -1, -1, -1, 3, -1, 2, -1, 0, -1, -1, -1],
+    ],
+    drumStyle: 'sludge',
+    pad: 'doom',
+  },
+
+  // === LEVEL 9 (THE ROASTERY): Industrial Grinding Metal (128 BPM, F minor, machine-gun double kick + anvil clangs, ~30s loop) ===
+  lvl9: {
+    bpm: 128,
+    roots: [
+      N.F2, N.F2, N.Ab2, N.G2,
+      N.F2, N.F2, N.Cs2, N.C2,
+      N.Cs2, N.Eb2, N.F2, N.Ab2,
+      N.F2, N.G2, N.Ab2, N.F2,
+    ],
+    rhythmSections: [
+      [1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 3, 0, 1, 1, 2, 0],
+      [1, 2, 1, 1, 1, 1, 2, 1, 3, 0, 1, 1, 1, 1, 2, 0],
+      [2, 0, 1, 1, 2, 0, 1, 1, 2, 0, 3, 0, 2, 0, 2, 0],
+      [1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 3, 0, 1, 2, 1, 3],
+    ],
+    leadScale: [N.F4, N.G4, N.Ab4, N.Bb4, N.C5, N.Cs5, N.Eb5, N.F5],
+    leadSections: [
+      [0, 0, 2, 0, 3, 0, 2, 0, 0, 0, 2, 0, 4, -1, 3, -1, 0, 0, 2, 0, 3, 0, 2, 0, 5, -1, 4, 3, 2, -1, 0, -1],
+      [2, 3, 2, 0, 2, 3, 2, 0, 5, -1, 4, -1, 3, -1, 2, -1, 2, 3, 2, 0, 4, 5, 4, 2, 3, -1, 2, -1, 0, -1, -1, -1],
+      [7, -1, 7, 5, 4, -1, 5, -1, 7, -1, 6, 5, 4, -1, -1, -1, 7, -1, 7, 5, 6, -1, 5, 4, 3, -1, 4, -1, 5, -1, -1, -1],
+      [0, 0, 1, 0, 2, 0, 1, 0, 3, 0, 4, 0, 5, -1, 6, -1, 7, 6, 5, 4, 3, 2, 1, 0, 2, 3, 4, 5, 6, -1, 7, -1],
+    ],
+    drumStyle: 'grind',
+    perc: 'steel',
+  },
+
+  // === LEVEL 10 (SECRET LAB SECTOR B): Cyber-Thrash with alarm synth (158 BPM, D harmonic minor, double-bass + klaxon, ~24s loop) ===
+  lvl10: {
+    bpm: 158,
+    roots: [
+      N.D2, N.D2, N.F2, N.D2,
+      N.D2, N.Eb2, N.F2, N.G2,
+      N.Bb1, N.C2, N.D2, N.F2,
+      N.Ab2, N.G2, N.F2, N.Eb2,
+    ],
+    rhythmSections: [
+      [1, 1, 1, 1, 2, 0, 1, 1, 1, 1, 1, 1, 3, 0, 2, 0],
+      [1, 2, 1, 1, 1, 2, 1, 1, 3, 0, 1, 1, 2, 1, 1, 0],
+      [2, 0, 2, 0, 1, 1, 3, 0, 2, 0, 2, 0, 1, 1, 2, 0],
+      [1, 1, 1, 1, 1, 1, 2, 1, 3, 0, 1, 1, 1, 1, 2, 3],
+    ],
+    leadScale: [N.D4, N.E4, N.F4, N.G4, N.A4, N.Bb4, N.Cs5, N.D5],
+    leadSections: [
+      [0, 2, 3, 2, 0, 2, 3, 4, 3, 2, 0, -1, 2, 3, 4, 3, 0, 2, 3, 2, 0, 2, 5, 4, 3, -1, 4, 3, 2, -1, 0, -1],
+      [4, 3, 2, 3, 4, 5, 4, 3, 2, -1, 3, -1, 4, -1, 2, -1, 4, 3, 2, 3, 5, 6, 7, 6, 5, -1, 4, 3, 2, -1, 0, -1],
+      [7, -1, 6, 7, 5, -1, 4, 5, 7, -1, 7, 6, 5, -1, -1, -1, 7, -1, 6, 7, 6, 5, 4, 5, 6, -1, 7, -1, 5, -1, -1, -1],
+      [7, 6, 5, 4, 3, 4, 5, 6, 7, 6, 5, 4, 3, -1, 2, -1, 4, 5, 6, 7, 6, 5, 4, 3, 2, 3, 4, 5, 6, -1, 7, -1],
+    ],
+    drumStyle: 'cyber',
+    alarm: true,
+  },
+
+  // === LEVEL 11 (MUTAGEN REACTOR): Blackened Speed Metal (168 BPM, E phrygian w/ A-phrygian lead, constant blast-beats, ~23s loop) ===
+  lvl11: {
+    bpm: 168,
+    roots: [
+      N.E2, N.E2, N.F2, N.E2,
+      N.E2, N.F2, N.G2, N.F2,
+      N.C2, N.D2, N.E2, N.F2,
+      N.E2, N.F2, N.Bb1, N.B1,
+    ],
+    rhythmSections: [
+      [1, 1, 1, 1, 1, 1, 1, 1, 2, 0, 1, 1, 1, 1, 3, 0],
+      [1, 1, 1, 1, 2, 0, 1, 1, 1, 1, 1, 1, 3, 0, 2, 0],
+      [2, 0, 2, 0, 1, 1, 1, 1, 2, 0, 2, 0, 3, 0, 1, 1],
+      [1, 1, 1, 1, 1, 1, 1, 1, 3, 0, 1, 1, 1, 1, 1, 1],
+    ],
+    leadScale: [N.A4, N.Bb4, N.C5, N.D5, N.Eb5, N.E5, N.F5, N.G5],
+    leadSections: [
+      [0, 1, 0, 1, 2, 1, 0, 1, 2, 3, 2, 3, 4, -1, -1, -1, 0, 1, 0, 1, 2, 1, 0, 1, 5, -1, 4, 3, 2, -1, 1, -1],
+      [3, 4, 5, 4, 3, 2, 1, 0, 3, 4, 5, 4, 6, -1, -1, -1, 5, 6, 5, 4, 3, 4, 3, 2, 1, 2, 1, 0, 7, -1, -1, -1],
+      [7, -1, 7, 7, 6, -1, 5, 6, 7, -1, 7, 7, 4, -1, -1, -1, 7, 6, 5, 4, 3, 4, 5, 6, 7, -1, 6, -1, 7, -1, -1, -1],
+      [0, 1, 2, 1, 0, 1, 2, 1, 3, 2, 1, 2, 3, -1, 4, -1, 4, 5, 6, 5, 4, 5, 6, 5, 7, 6, 7, 6, 7, -1, 0, -1],
+    ],
+    drumStyle: 'blast',
+    pad: 'choir',
+  },
+
+  // === LEVEL 12 (FINAL BOSS VITABEAN HYDRA): Epic Symphonic Boss Metal (160 BPM, C minor, choir + timpani + double kick, ~24s loop) ===
+  boss2: {
+    bpm: 160,
+    roots: [
+      N.C2, N.C2, N.Ab1, N.Bb1,
+      N.C2, N.Eb2, N.F2, N.G1,
+      N.Ab1, N.Bb1, N.C2, N.Eb2,
+      N.F2, N.G2, N.Ab2, N.G2,
+    ],
+    rhythmSections: [
+      [2, 0, 1, 1, 2, 0, 1, 1, 2, 0, 1, 1, 3, 0, 2, 0],
+      [1, 1, 2, 0, 1, 1, 2, 0, 1, 1, 3, 0, 2, 0, 3, 0],
+      [2, 0, 2, 2, 0, 2, 0, 2, 2, 0, 2, 2, 3, 0, 2, 0],
+      [2, 1, 1, 1, 2, 1, 1, 1, 2, 0, 2, 0, 3, 1, 1, 1],
+    ],
+    leadScale: [N.C4, N.D4, N.Eb4, N.F4, N.G4, N.Ab4, N.Bb4, N.C5],
+    leadSections: [
+      [7, -1, -1, -1, 5, -1, -1, -1, 4, -1, 5, -1, 7, -1, -1, -1, 6, -1, 5, -1, 4, -1, 3, -1, 4, -1, 5, -1, 7, -1, -1, -1],
+      [2, 3, 4, 5, 4, 3, 4, -1, 5, -1, 6, 5, 4, -1, -1, -1, 2, 3, 4, 5, 7, 6, 5, 4, 3, -1, 4, -1, 5, -1, 2, -1],
+      [7, -1, 7, -1, 5, -1, 7, -1, 6, 5, 4, 5, 7, -1, -1, -1, 7, -1, 7, -1, 6, -1, 5, -1, 4, 5, 6, 7, 7, -1, -1, -1],
+      [0, -1, 2, -1, 4, -1, 5, -1, 7, -1, 6, -1, 5, -1, 4, -1, 2, 3, 4, 5, 6, 5, 4, 3, 2, -1, 4, -1, 7, -1, -1, -1],
+    ],
+    drumStyle: 'symphonic',
+    pad: 'choir',
+    perc: 'timp',
+  },
+});
 
 class SoundEngineImpl {
   private ctx: AudioContext | null = null;
@@ -463,6 +662,65 @@ class SoundEngineImpl {
     this.synthNoiseAt(time, crash ? 0.26 : 0.036, crash ? vol * 1.45 : vol, 'highpass', crash ? 4200 : 6600);
   }
 
+  // --- World-2 voices: pad/choir drone, floor tom, anvil clang ---
+  private padVoice(time: number, freq: number, dur: number, vol: number, kind: 'doom' | 'choir' | 'strings'): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.masterGain) return;
+    const flt = ctx.createBiquadFilter();
+    flt.type = 'lowpass';
+    flt.frequency.setValueAtTime(kind === 'doom' ? 460 : kind === 'choir' ? 1250 : 2200, time);
+    flt.Q.value = 0.8;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, time);
+    g.gain.linearRampToValueAtTime(vol, time + Math.min(0.4, dur * 0.3));
+    g.gain.setValueAtTime(vol, time + dur * 0.7);
+    g.gain.exponentialRampToValueAtTime(0.0008, time + dur);
+    flt.connect(g);
+    g.connect(this.masterGain);
+    const voices: Array<{ r: number; t: OscillatorType; d: number; v: number }> =
+      kind === 'doom'
+        ? [
+            { r: 1, t: 'sawtooth', d: -7, v: 1 },
+            { r: 1.5, t: 'triangle', d: 4, v: 0.55 },
+            { r: 0.5, t: 'sine', d: 0, v: 0.5 },
+          ]
+        : kind === 'choir'
+          ? [
+              { r: 1, t: 'sawtooth', d: -11, v: 0.62 },
+              { r: 1.5, t: 'sawtooth', d: 9, v: 0.4 },
+              { r: 2, t: 'sawtooth', d: -5, v: 0.34 },
+              { r: 3, t: 'triangle', d: 6, v: 0.16 },
+            ]
+          : [
+              { r: 1, t: 'sawtooth', d: -8, v: 0.8 },
+              { r: 2, t: 'sawtooth', d: 9, v: 0.45 },
+            ];
+    for (const v of voices) {
+      const osc = ctx.createOscillator();
+      const og = ctx.createGain();
+      osc.type = v.t;
+      osc.frequency.setValueAtTime(freq * v.r, time);
+      osc.detune.setValueAtTime(v.d, time);
+      og.gain.value = v.v;
+      osc.connect(og);
+      og.connect(flt);
+      osc.start(time);
+      osc.stop(time + dur + 0.03);
+    }
+  }
+
+  private metalTom(time: number, freq: number, vol = 0.2, dur = 0.22): void {
+    this.synthTone(time, freq, freq * 0.52, dur, 'sine', vol);
+    this.synthTone(time, freq * 1.6, freq * 0.9, dur * 0.45, 'triangle', vol * 0.4);
+    this.synthNoiseAt(time, 0.035, vol * 0.3, 'lowpass', freq * 6);
+  }
+
+  private metalAnvil(time: number, vol = 0.05): void {
+    this.synthTone(time, 1240, 1230, 0.17, 'square', vol, 3400);
+    this.synthTone(time, 1760, 1750, 0.11, 'triangle', vol * 0.7, 4200);
+    this.synthNoiseAt(time, 0.035, vol * 0.9, 'bandpass', 5200);
+  }
+
   // --- BRUTAL SFX (guarded exclusively by sfxMuted!) ---
   private now(): number {
     if (this.sfxMuted) return 0;
@@ -483,6 +741,12 @@ class SoundEngineImpl {
     } else if (weapon === 'rapid') {
       this.synthTone(t, 620, 180, 0.055, 'sawtooth', 0.11);
       this.synthNoiseAt(t, 0.04, 0.09, 'bandpass', 2000);
+    } else if (weapon === 'flame') {
+      this.playFlame();
+    } else if (weapon === 'rail') {
+      this.playRailgun();
+    } else if (weapon === 'grenade') {
+      this.playGrenadeLaunch();
     } else {
       this.playMetalLead(t, 880, 0.18, 0.13);
       this.synthTone(t, 1280, 320, 0.18, 'sawtooth', 0.14);
@@ -633,7 +897,7 @@ class SoundEngineImpl {
 
 
   // =====================================================================
-  // WORLD 2 + WOW-FX SOUND EFFECTS (STUBS: audio agent replaces bodies)
+  // WORLD 2 + WOW-FX SOUND EFFECTS (all pure Web Audio synthesis)
   // Keep these names and signatures — gameplay code already calls them.
   // =====================================================================
 
@@ -641,73 +905,187 @@ class SoundEngineImpl {
   playFlame(): void {
     const t = this.now();
     if (!t) return;
-    this.synthNoiseAt(t, 0.06, 0.06, 'bandpass', 900);
+    // Short, cheap and quiet so ~18 overlapping calls per second fuse into one roaring cone without clipping.
+    const j = Math.random();
+    this.synthNoiseAt(t, 0.062, 0.17 + j * 0.04, 'bandpass', 520 + j * 420);
+    this.synthTone(t, 118 + j * 24, 62, 0.06, 'sawtooth', 0.065, 420);
+    if (j > 0.72) this.synthNoiseAt(t, 0.028, 0.06, 'highpass', 3200); // random crackle
   }
 
   /** Bean railgun: charged crack + long zap. */
   playRailgun(): void {
-    this.playShoot('laser');
+    const t = this.now();
+    if (!t) return;
+    this.synthNoiseAt(t, 0.055, 0.26, 'highpass', 3000); // whip crack
+    this.synthTone(t, 150, 28, 0.4, 'sine', 0.24); // sub boom
+    this.synthTone(t, 2600, 130, 0.42, 'sawtooth', 0.15, 5200); // falling zap
+    this.synthTone(t, 760, 90, 0.36, 'square', 0.11, 2600); // body
+    this.synthTone(t + 0.015, 2200, 420, 0.2, 'triangle', 0.055); // ring
   }
 
   /** Mocha grenade launcher: hollow 'thoonk'. */
   playGrenadeLaunch(): void {
-    this.playShoot('spread');
+    const t = this.now();
+    if (!t) return;
+    this.synthTone(t, 205, 52, 0.17, 'sine', 0.24); // hollow thoomp
+    this.synthTone(t, 158, 70, 0.15, 'triangle', 0.16);
+    this.synthNoiseAt(t, 0.09, 0.11, 'bandpass', 380);
+    this.synthTone(t, 330, 240, 0.045, 'square', 0.07, 1100); // shell clunk
+    this.synthNoiseAt(t + 0.02, 0.05, 0.05, 'highpass', 2400);
   }
 
   /** Slime / toxic mutant death: wet squelch. */
   playSlimeSplat(combo = 1): void {
-    this.playZombieSplat(combo);
+    const t = this.now();
+    if (!t) return;
+    const boost = Math.min(Math.max(combo - 1, 0), 8) * 22;
+    this.synthTone(t, 330 + boost, 62, 0.17, 'sine', 0.15); // wet drop
+    this.synthTone(t, 170 + boost * 0.5, 54, 0.13, 'triangle', 0.1);
+    this.synthNoiseAt(t, 0.14, 0.12, 'bandpass', 720); // squelch
+    this.synthNoiseAt(t + 0.03, 0.09, 0.08, 'bandpass', 1650); // goo
+    this.synthTone(t + 0.06, 230 + boost, 430 + boost, 0.055, 'sine', 0.07); // bubble blip
+    this.synthTone(t + 0.115, 180 + boost, 320 + boost, 0.045, 'sine', 0.05);
+    if (combo >= 2) this.playMetalLead(t + 0.04, 400 + boost, 0.085, 0.07);
   }
 
   /** Sporeling death / spore cloud release: soft puff + hiss. */
   playSporeBurst(): void {
-    this.playSpit();
+    const t = this.now();
+    if (!t) return;
+    this.synthTone(t, 150, 52, 0.2, 'sine', 0.14); // soft thump
+    this.synthNoiseAt(t, 0.24, 0.15, 'lowpass', 620); // puff
+    this.synthNoiseAt(t + 0.02, 0.3, 0.075, 'bandpass', 2700); // hiss
+    this.synthNoiseAt(t + 0.07, 0.16, 0.05, 'highpass', 5200); // spore sizzle
   }
 
   /** Lab trooper plasma rifle shot. */
   playPlasmaShot(): void {
-    this.playShoot('rapid');
+    const t = this.now();
+    if (!t) return;
+    this.synthTone(t, 1500, 230, 0.12, 'square', 0.1, 3200); // pew
+    this.synthTone(t, 760, 130, 0.11, 'sawtooth', 0.09, 2000); // body
+    this.synthTone(t + 0.01, 2100, 900, 0.06, 'triangle', 0.05); // energy tail
+    this.synthNoiseAt(t, 0.05, 0.07, 'bandpass', 2500);
   }
 
   /** Vine lasher whip crack. */
   playVineWhip(): void {
-    this.playBossThrow();
+    const t = this.now();
+    if (!t) return;
+    this.synthNoiseAt(t, 0.055, 0.1, 'bandpass', 1500); // swish
+    const hit = t + 0.05;
+    this.synthNoiseAt(hit, 0.032, 0.23, 'highpass', 4300); // crack!
+    this.synthTone(hit, 1900, 480, 0.055, 'sawtooth', 0.085, 5200);
+    this.synthTone(hit, 165, 58, 0.09, 'triangle', 0.11); // thwack body
   }
 
   /** Lab alarm klaxon blip (ambient 'alarm' effect, boss warnings). */
   playAlarm(): void {
-    this.playTypeBlip(true);
+    const t = this.now();
+    if (!t) return;
+    this.synthTone(t, 610, 770, 0.17, 'square', 0.075, 2100); // hi-klaxon
+    this.synthTone(t + 0.18, 770, 610, 0.17, 'square', 0.075, 2100); // lo-klaxon
+    this.synthTone(t, 1520, 1930, 0.17, 'sawtooth', 0.028, 3600); // overtone edge
+    this.synthTone(t + 0.18, 1930, 1520, 0.17, 'sawtooth', 0.028, 3600);
   }
 
   /** Hydra roar (world 2 final boss phase changes / intro). */
   playHydraRoar(): void {
-    this.playBossRev();
+    const t = this.now();
+    if (!t) return;
+    this.metalKick(t, 0.26);
+    // Layered growl: chest, throat saw, sub rumble
+    this.synthTone(t, 96, 40, 1.05, 'sawtooth', 0.18, 680);
+    this.synthTone(t + 0.03, 134, 54, 0.88, 'sawtooth', 0.125, 920);
+    this.synthTone(t, 62, 36, 1.15, 'square', 0.1, 380);
+    // Throat flutter: rasping shrieks sagging in pitch
+    this.synthTone(t + 0.08, 230, 88, 0.24, 'sawtooth', 0.07, 1300);
+    this.synthTone(t + 0.24, 205, 76, 0.26, 'sawtooth', 0.065, 1200);
+    this.synthTone(t + 0.42, 172, 62, 0.3, 'sawtooth', 0.06, 1050);
+    // Air / spit noise
+    this.synthNoiseAt(t, 0.95, 0.16, 'bandpass', 440);
+    this.synthNoiseAt(t + 0.12, 0.55, 0.055, 'highpass', 1900);
   }
 
   /** Deep cinematic impact: boss intro slam, level title card, huge explosions. */
   playBigImpact(): void {
-    this.playExplosion(true);
+    const t = this.now();
+    if (!t) return;
+    this.metalKick(t, 0.3);
+    this.synthTone(t, 125, 24, 0.85, 'sine', 0.26); // sub drop
+    this.synthTone(t, 92, 30, 0.5, 'sawtooth', 0.16, 520);
+    this.synthTone(t, 290, 58, 0.22, 'triangle', 0.13); // metal slam
+    this.synthNoiseAt(t, 0.24, 0.13, 'lowpass', 2400); // crunch transient
+    this.synthNoiseAt(t, 0.65, 0.21, 'lowpass', 460); // boom
+    this.synthNoiseAt(t + 0.1, 0.9, 0.11, 'lowpass', 150); // rumble tail
   }
 
   /** Rising whoosh for slow-motion / cinematic moments. */
   playWhoosh(): void {
-    this.playJump();
+    const t = this.now();
+    if (!t) return;
+    this.synthTone(t, 80, 540, 0.34, 'sawtooth', 0.04, 900); // rising wind pitch
+    this.synthNoiseAt(t, 0.16, 0.1, 'bandpass', 520);
+    this.synthNoiseAt(t + 0.1, 0.16, 0.14, 'bandpass', 1150);
+    this.synthNoiseAt(t + 0.2, 0.18, 0.18, 'bandpass', 2400);
+    this.synthNoiseAt(t + 0.29, 0.12, 0.11, 'highpass', 4200); // airy peak
+    this.synthTone(t + 0.36, 145, 46, 0.2, 'sine', 0.15); // soft landing thump
   }
 
   /** Thunder crack for 'lightning' ambient. */
   playThunder(): void {
-    this.playExplosion(false);
+    const t = this.now();
+    if (!t) return;
+    this.synthNoiseAt(t, 0.07, 0.24, 'highpass', 1900); // crack
+    this.synthNoiseAt(t, 0.16, 0.2, 'lowpass', 5200); // flash snap
+    this.synthTone(t, 82, 26, 0.8, 'sine', 0.19); // sub
+    this.synthNoiseAt(t + 0.05, 0.7, 0.16, 'lowpass', 190); // rolling rumble 1
+    this.synthNoiseAt(t + 0.3, 0.9, 0.12, 'lowpass', 140); // rolling rumble 2
+    this.synthNoiseAt(t + 0.62, 1.05, 0.085, 'lowpass', 110); // far tail
   }
 
   /** Short glassy shatter (lab tanks, specimen jars, shields). */
   playShatter(): void {
-    this.playHit();
+    const t = this.now();
+    if (!t) return;
+    this.synthNoiseAt(t, 0.05, 0.13, 'highpass', 4800); // burst
+    this.synthNoiseAt(t, 0.2, 0.09, 'highpass', 5600); // spray
+    this.synthTone(t, 3400, 1900, 0.07, 'sawtooth', 0.04, 6200);
+    // Glass shards: ringing pings falling in pitch
+    this.synthTone(t + 0.01, 2650, 2350, 0.14, 'sine', 0.04);
+    this.synthTone(t + 0.045, 3350, 2900, 0.12, 'sine', 0.036);
+    this.synthTone(t + 0.085, 2380, 2050, 0.13, 'sine', 0.032);
+    this.synthTone(t + 0.13, 3900, 3300, 0.1, 'triangle', 0.026);
+    this.synthNoiseAt(t + 0.1, 0.18, 0.045, 'highpass', 6800); // tinkling tail
   }
 
   /** Combo-frenzy sting when a combo tier is reached (tier 1-3). */
   playComboSting(tier: 1 | 2 | 3): void {
-    void tier;
-    this.playCheckpoint();
+    const t = this.now();
+    if (!t) return;
+    if (tier === 1) {
+      this.playPowerChord(t, N.E3, 0.1, 0.15);
+      this.playPowerChord(t + 0.085, N.B3, 0.14, 0.16);
+      this.playMetalLead(t + 0.085, N.E5, 0.18, 0.1);
+    } else if (tier === 2) {
+      this.playPowerChord(t, N.E3, 0.09, 0.16);
+      this.playPowerChord(t + 0.075, N.G3, 0.09, 0.16);
+      this.playPowerChord(t + 0.15, N.B3, 0.18, 0.18);
+      this.playMetalLead(t + 0.15, N.B5, 0.22, 0.1);
+      this.playMetalLead(t + 0.15, N.E5, 0.22, 0.075);
+      this.metalHat(t + 0.15, true, 0.09);
+    } else {
+      this.metalKick(t, 0.25);
+      this.playPowerChord(t, N.E3, 0.08, 0.16);
+      this.playPowerChord(t + 0.07, N.G3, 0.08, 0.17);
+      this.playPowerChord(t + 0.14, N.B3, 0.08, 0.18);
+      this.playPowerChord(t + 0.21, N.D4, 0.08, 0.18);
+      this.playPowerChord(t + 0.28, N.E4, 0.3, 0.2);
+      this.playMetalLead(t + 0.28, N.B5, 0.32, 0.11);
+      this.playMetalLead(t + 0.28, N.E5, 0.32, 0.085);
+      this.metalKick(t + 0.28, 0.28);
+      this.metalHat(t + 0.28, true, 0.12);
+    }
   }
 
   // --- 16-BAR (256-STEP) LONG-FORM HEAVY METAL & ROCK ENGINE (CONSTANT LOCKED BPM!) ---
@@ -764,8 +1142,37 @@ class SoundEngineImpl {
         leadFreq *= 1.5; // harmony fifth scream!
       }
       const leadDur = section === 3 ? 0.1 : 0.14;
-      const leadVol = spec.drumStyle === 'doom' ? 0.075 : section === 2 || section === 3 ? 0.1 : 0.082;
+      const leadVol =
+        spec.drumStyle === 'doom' || spec.drumStyle === 'sludge'
+          ? 0.075
+          : section === 2 || section === 3
+            ? 0.1
+            : 0.082;
       this.playMetalLead(t, leadFreq, leadDur, leadVol);
+    }
+
+    // 2b. World-2 extra voices (pad/choir, alarm synth, extra percussion).
+    //     Only active when the SongSpec opts in => World 1 songs are 100% unchanged.
+    if (spec.pad && b === 0) {
+      const barSec = (60 / spec.bpm) * 4;
+      const padFreq = spec.pad === 'doom' ? root : root * 2;
+      const padVol = spec.pad === 'doom' ? 0.07 : spec.pad === 'choir' ? 0.05 : 0.055;
+      this.padVoice(t, padFreq, barSec, padVol, spec.pad);
+    }
+    if (spec.alarm && (b === 0 || b === 8)) {
+      if (b === 0) this.synthTone(t, 540, 800, 0.15, 'sawtooth', 0.042, 2400);
+      else this.synthTone(t, 800, 540, 0.15, 'sawtooth', 0.042, 2400);
+    }
+    if (spec.perc === 'tribal') {
+      if (b === 3 || b === 11) this.metalTom(t, 74, 0.085, 0.2);
+      else if (b === 6 || b === 14) this.metalTom(t, 142, 0.055, 0.13);
+      if (b === 2 || b === 5 || b === 10 || b === 13) this.synthNoiseAt(t, 0.02, 0.03, 'bandpass', 1500);
+    } else if (spec.perc === 'steel') {
+      if (b === 0) this.metalAnvil(t, 0.05);
+      else if (b === 10) this.metalAnvil(t, 0.032);
+    } else if (spec.perc === 'timp' && section === 3) {
+      if (b === 0 || b === 8) this.metalTom(t, 62, 0.22, 0.45);
+      if (bar === 15 && b >= 8 && b % 2 === 0) this.metalTom(t, 74, 0.11, 0.3);
     }
 
     // 3. Genre-Specific Metal / Rock Drums (with fills on bar 3, 7, 11, 15!)
@@ -819,6 +1226,55 @@ class SoundEngineImpl {
           this.metalKick(t, 0.27);
         }
         if (b === 4 || b === 12 || (section === 3 && b === 14)) this.metalSnare(t, 0.19);
+        break;
+      case 'tribal':
+        // Jungle thrash: driving kick, backbeat, syncopated floor/mid/high toms answering each other
+        if (b === 0 || b === 3 || b === 6 || b === 8 || b === 11 || b === 14) this.metalKick(t, 0.24);
+        if (b === 4 || b === 12) this.metalSnare(t, 0.16);
+        if (b === 2 || b === 10) this.metalTom(t, 74, 0.2);
+        if (b === 5 || b === 13) this.metalTom(t, 112, 0.14);
+        if (b === 7 || b === 15) this.metalTom(t, 158, 0.11);
+        break;
+      case 'sludge':
+        // Half-time swamp doom: snare only on beat 3, sagging tom pickups
+        if (b === 0 || b === 3 || b === 6 || b === 10) this.metalKick(t, 0.26);
+        if (b === 8) this.metalSnare(t, 0.17);
+        if (b === 14) this.metalTom(t, 82, 0.14, 0.26);
+        if (b === 15) this.metalTom(t, 66, 0.16, 0.3);
+        break;
+      case 'grind':
+        // Industrial: relentless machine-gun 8th double kick + ghost snares in chorus/solo
+        if (b === 0 || b === 2 || b === 4 || b === 6 || b === 8 || b === 10 || b === 12 || b === 14) {
+          this.metalKick(t, 0.235);
+        }
+        if (b === 4 || b === 12) this.metalSnare(t, 0.175);
+        if (section >= 2 && (b === 7 || b === 15)) this.metalSnare(t, 0.12);
+        break;
+      case 'cyber':
+        // Cyber-thrash: double-bass bursts + digital ticks
+        if (b === 0 || b === 1 || b === 2 || b === 4 || b === 6 || b === 8 || b === 10 || b === 12 || b === 13 || b === 14) {
+          this.metalKick(t, 0.225);
+        }
+        if (b === 4 || b === 12) this.metalSnare(t, 0.175);
+        if (b === 3 || b === 11) this.synthNoiseAt(t, 0.03, 0.05, 'bandpass', 3600);
+        break;
+      case 'blast':
+        // Blackened speed metal: constant 16th blast-beats, snare-forward in chorus/solo
+        if (b === 4 || b === 12) {
+          this.metalSnare(t, 0.19);
+          this.metalKick(t, 0.2);
+        } else if (section >= 2 && b % 2 === 1) {
+          this.metalSnare(t, 0.135);
+        } else {
+          this.metalKick(t, b % 2 === 0 ? 0.23 : 0.17);
+        }
+        break;
+      case 'symphonic':
+        // Symphonic boss: galloping double kick + timpani accents under the breakdown
+        if (b === 0 || b === 2 || b === 3 || b === 4 || b === 6 || b === 8 || b === 10 || b === 11 || b === 12 || b === 14) {
+          this.metalKick(t, 0.24);
+        }
+        if (b === 4 || b === 12) this.metalSnare(t, 0.185);
         break;
     }
   }

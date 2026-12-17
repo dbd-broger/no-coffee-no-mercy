@@ -1,11 +1,16 @@
 import Phaser from 'phaser';
-import { CutsceneMode, DialogueLine, getStory } from '../data/story';
+import { CutsceneMode, DialogueLine, cutsceneWorld, getStory } from '../data/story';
 import { SoundEngine } from '../audio/SoundEngine';
 import { InputManager } from '../systems/InputManager';
 import { SaveManager } from '../systems/SaveManager';
 
 const UI_FONT = '"Trebuchet MS", "Segoe UI", system-ui, sans-serif';
 const MONO_FONT = '"JetBrains Mono", "Fira Code", "Courier New", monospace';
+
+// Speaker name colours: Dave = amber, villains = red, Rosa = radio cyan.
+const ALLY_COLOR = '#ffbe3b';
+const VILLAIN_COLOR = '#ff385c';
+const ROSA_COLOR = '#38e8ff';
 
 export interface CutsceneData {
   mode: CutsceneMode;
@@ -49,20 +54,26 @@ export class CutsceneScene extends Phaser.Scene {
     const W = 960;
     const H = 540;
     const t = SaveManager.t();
+    const mode = this.sceneData.mode;
+    const world = cutsceneWorld(mode);
 
     if (!this.sceneData.overlay) {
-      this.add.image(W / 2, H / 2, 'bg-sky-bloodmoon').setScale(2);
-      this.add.image(W / 2, H / 2, 'bg-far').setScale(2);
-      this.add.image(W / 2, H / 2, 'bg-mid').setScale(2);
-
-      if (this.sceneData.mode === 'preboss') {
-        const davePrev = this.add.sprite(240, 250, 'dave-idle', 0).setScale(3.5);
-        davePrev.play('dave-idle');
-        const mechPrev = this.add.sprite(690, 224, 'mech-charge', 0).setScale(2.5);
-        mechPrev.play('mech-charge');
+      if (world === 2) {
+        this.buildWorld2Backdrop(W, H, mode);
       } else {
-        const preview = this.add.sprite(W / 2, 232, 'dave-idle', 0).setScale(4);
-        preview.play('dave-idle');
+        this.add.image(W / 2, H / 2, 'bg-sky-bloodmoon').setScale(2);
+        this.add.image(W / 2, H / 2, 'bg-far').setScale(2);
+        this.add.image(W / 2, H / 2, 'bg-mid').setScale(2);
+
+        if (mode === 'preboss') {
+          const davePrev = this.add.sprite(240, 250, 'dave-idle', 0).setScale(3.5);
+          davePrev.play('dave-idle');
+          const mechPrev = this.add.sprite(690, 224, 'mech-charge', 0).setScale(2.5);
+          mechPrev.play('mech-charge');
+        } else {
+          const preview = this.add.sprite(W / 2, 232, 'dave-idle', 0).setScale(4);
+          preview.play('dave-idle');
+        }
       }
 
       this.add
@@ -76,8 +87,27 @@ export class CutsceneScene extends Phaser.Scene {
         })
         .setResolution(2)
         .setOrigin(0.5);
+
+      if (world === 2) {
+        this.add
+          .text(W / 2, 88, `${t.worldShort} 2  •  ${t.world2Name}`, {
+            fontFamily: UI_FONT,
+            fontSize: '16px',
+            fontStyle: 'bold',
+            color: '#a8ff3e',
+            stroke: '#0d0914',
+            strokeThickness: 5,
+          })
+          .setResolution(2)
+          .setOrigin(0.5);
+      }
     } else {
       this.add.rectangle(W / 2, H / 2, W, H, 0x0d0914, 0.42);
+      if (world === 2) {
+        // Subtle toxic haze + floating spores over the paused boss arena.
+        this.add.rectangle(W / 2, H / 2, W, H, 0x0f3a22, 0.14);
+        this.spawnSpores(W, H, 0xa8ff3e, 10);
+      }
     }
 
     const boxY = H - 102;
@@ -95,7 +125,7 @@ export class CutsceneScene extends Phaser.Scene {
         fontFamily: UI_FONT,
         fontSize: '20px',
         fontStyle: 'bold',
-        color: '#ffbe3b',
+        color: ALLY_COLOR,
       })
       .setResolution(2);
 
@@ -128,11 +158,11 @@ export class CutsceneScene extends Phaser.Scene {
     });
 
     const skipBtn = this.add
-      .rectangle(W - 92, 36, 146, 38, 0x251a2e, 0.92)
+      .rectangle(W - 104, 36, 180, 38, 0x251a2e, 0.92)
       .setStrokeStyle(2, 0x9598ad)
       .setInteractive({ useHandCursor: true });
     this.add
-      .text(W - 92, 36, t.skip, {
+      .text(W - 104, 36, t.skip, {
         fontFamily: UI_FONT,
         fontSize: '15px',
         fontStyle: 'bold',
@@ -164,6 +194,109 @@ export class CutsceneScene extends Phaser.Scene {
     this.showLine(0);
   }
 
+  /** World 2 backdrops + preview sprites. Every texture lookup falls back to World 1 art if missing. */
+  private buildWorld2Backdrop(W: number, H: number, mode: CutsceneMode): void {
+    const pre = mode === 'w2preboss';
+    const post = mode === 'w2postboss';
+
+    const sky = pre || post ? 'bg-sky-hydra' : 'bg-sky-jungle';
+    const far = pre ? 'bg-far-lab' : 'bg-far-jungle';
+    const mid = pre || post ? 'bg-mid-lab' : 'bg-mid-jungle';
+
+    this.addBackdrop(sky, ['bg-sky-bloodmoon', 'bg-sky']);
+    this.addBackdrop(far, ['bg-far']);
+    this.addBackdrop(mid, ['bg-mid']);
+
+    // Toxic jungle / lab haze + drifting spores behind the dialogue box.
+    this.add.rectangle(W / 2, H / 2, W, H, pre ? 0x241238 : 0x0f3a22, pre ? 0.2 : 0.16);
+    this.spawnSpores(W, H, pre ? 0xc8a8ff : 0xa8ff3e, 16);
+
+    if (mode === 'w2intro') {
+      // Dave with the decaf cup, a pack of sporelings lurking in the jungle.
+      const dave = this.add.sprite(240, 268, 'dave-idle', 0).setScale(3.5);
+      if (this.anims.exists('dave-idle')) dave.play('dave-idle');
+
+      if (this.textures.exists('sporeling-move')) {
+        const spots: Array<[number, number, number]> = [
+          [628, 262, 2.4],
+          [704, 286, 2.0],
+          [772, 248, 2.2],
+          [838, 274, 2.6],
+        ];
+        spots.forEach(([x, y, scale], i) => {
+          const sp = this.add.sprite(x, y, 'sporeling-move', 0).setScale(scale).setFlipX(i % 2 === 1);
+          if (this.anims.exists('sporeling-move')) sp.play('sporeling-move', true);
+          this.tweens.add({
+            targets: sp,
+            y: y - 6,
+            duration: 620 + i * 110,
+            yoyo: true,
+            repeat: -1,
+            ease: 'Sine.inOut',
+          });
+        });
+      }
+    } else if (mode === 'w2preboss') {
+      // Dave vs. the VitaBean Hydra (falls back to the Doom-Mech if Hydra art is missing).
+      const aura = this.add.circle(704, 236, 108, 0xa8ff3e, 0.1);
+      this.tweens.add({ targets: aura, scale: 1.12, alpha: 0.18, duration: 900, yoyo: true, repeat: -1 });
+
+      const dave = this.add.sprite(236, 272, 'dave-idle', 0).setScale(3.5);
+      if (this.anims.exists('dave-idle')) dave.play('dave-idle');
+
+      const hydraKey = this.textures.exists('hydra-idle') ? 'hydra-idle' : 'mech-charge';
+      if (this.textures.exists(hydraKey)) {
+        const hydra = this.add.sprite(708, 232, hydraKey, 0).setScale(2.4);
+        if (this.anims.exists(hydraKey)) hydra.play(hydraKey, true);
+        this.tweens.add({
+          targets: hydra,
+          y: 238,
+          duration: 1300,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.inOut',
+        });
+      }
+    } else {
+      // w2postboss: Dave's victory pose in a warm golden glow — the last real bean is saved.
+      const sun = this.add.circle(W / 2, 240, 124, 0xffbe3b, 0.12);
+      this.tweens.add({ targets: sun, scale: 1.1, alpha: 0.2, duration: 1100, yoyo: true, repeat: -1 });
+
+      const dave = this.add.sprite(W / 2, 250, 'dave-idle', 0).setScale(4);
+      if (this.anims.exists('dave-victory')) dave.play('dave-victory', true);
+      else if (this.anims.exists('dave-idle')) dave.play('dave-idle');
+    }
+  }
+
+  /** Adds a 960x540 backdrop image with a list of fallback texture keys. */
+  private addBackdrop(key: string, fallbacks: string[]): void {
+    for (const k of [key, ...fallbacks]) {
+      if (this.textures.exists(k)) {
+        this.add.image(480, 270, k).setScale(2);
+        return;
+      }
+    }
+  }
+
+  /** Slow drifting spores for World 2 cutscenes (cheap tweened dots, no particle manager needed). */
+  private spawnSpores(W: number, H: number, color: number, count: number): void {
+    for (let i = 0; i < count; i++) {
+      const x = Phaser.Math.Between(40, W - 40);
+      const y = Phaser.Math.Between(60, H - 170);
+      const dot = this.add.circle(x, y, Phaser.Math.FloatBetween(1, 2.6), color, Phaser.Math.FloatBetween(0.18, 0.5));
+      this.tweens.add({
+        targets: dot,
+        x: x + Phaser.Math.Between(-110, -40),
+        y: y + Phaser.Math.Between(-46, 24),
+        alpha: 0.06,
+        duration: Phaser.Math.Between(5000, 9000),
+        delay: Phaser.Math.Between(0, 1800),
+        repeat: -1,
+        ease: 'Sine.inOut',
+      });
+    }
+  }
+
   private showLine(idx: number): void {
     const line = this.lines[idx];
     if (!line) {
@@ -175,10 +308,17 @@ export class CutsceneScene extends Phaser.Scene {
     this.finishedLine = false;
     this.typeTimer = 0;
 
-    this.portrait.setTexture(line.portrait, 0);
+    // Fall back to Dave's portrait if a World 2 portrait texture has not been generated.
+    const portraitKey = this.textures.exists(line.portrait) ? line.portrait : 'portrait-dave';
+    this.portrait.setTexture(portraitKey, 0);
     this.speakerText.setText(line.speaker);
-    this.speakerText.setColor(line.side === 'right' ? '#ff385c' : '#ffbe3b');
+    this.speakerText.setColor(CutsceneScene.speakerColor(line));
     this.bodyText.setText('');
+  }
+
+  private static speakerColor(line: DialogueLine): string {
+    if (line.portrait === 'portrait-rosa') return ROSA_COLOR;
+    return line.side === 'right' ? VILLAIN_COLOR : ALLY_COLOR;
   }
 
   update(_time: number, delta: number): void {

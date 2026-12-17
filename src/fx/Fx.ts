@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { AmbientKind, WorldId } from '../data/levels';
 import type { WeaponType } from '../entities/Player';
+import { SoundEngine } from '../audio/SoundEngine';
 
 // =====================================================================
 // Fx — the "WOW" special-effects layer for GameScene (both worlds).
@@ -34,6 +35,11 @@ export const FX_TEX = {
   spore: 'fx-spore', // 3x3 fuzzy spore
   ember: 'fx-ember', // 2x2 bright ember
   scorch: 'fx-scorch', // 40x10 dark floor scorch decal
+  fog: 'fx-fog', // 160x64 soft fog bank
+  ray: 'fx-ray', // 32x200 slanted god-ray shaft
+  bolt: 'fx-bolt', // 24x96 lightning bolt
+  vignette: 'fx-vignette', // 480x270 soft edge vignette mask (tint it)
+  bubble: 'fx-bubble', // 8x8 toxic bubble
 } as const;
 
 const PALETTES: Record<FxPalette, number[]> = {
@@ -53,6 +59,148 @@ const GORE_COLORS: Record<GoreKind, number[]> = {
   oil: [0x52607d, 0x2c2e3d, 0xf7631b, 0x93a6b8],
 };
 
+const UI_FONT = '"Trebuchet MS", "Segoe UI", system-ui, sans-serif';
+const BAR_H = 46;
+const VIEW_L = 240;
+const VIEW_R = 720;
+const VIEW_T = 135;
+const VIEW_B = 405;
+const GROUND_Y = 14 * 16 + 2; // ~ ground line used for rain splashes
+
+interface Particle {
+  img: Phaser.GameObjects.Image;
+  tex: string;
+  vx: number;
+  vy: number;
+  gravity: number;
+  drag: number;
+  life: number;
+  maxLife: number;
+  s0: number;
+  s1: number;
+  a0: number;
+  a1: number;
+  ax: number;
+  ay: number;
+  rotSpeed: number;
+  floorY: number;
+  bounce: number;
+}
+
+interface ParticleOpts {
+  tex: string;
+  x: number;
+  y: number;
+  vx?: number;
+  vy?: number;
+  life: number;
+  gravity?: number;
+  drag?: number;
+  s0?: number;
+  s1?: number;
+  a0?: number;
+  a1?: number;
+  tint?: number;
+  add?: boolean;
+  depth?: number;
+  angle?: number;
+  rotSpeed?: number;
+  floorY?: number;
+  bounce?: number;
+  ax?: number;
+  ay?: number;
+}
+
+interface AmbientParticle {
+  img: Phaser.GameObjects.Image;
+  tex: string;
+  kind: AmbientKind;
+  age: number;
+  life: number;
+  vx: number;
+  vy: number;
+  swayAmp: number;
+  swayFreq: number;
+  phase: number;
+  a0: number;
+  a1: number;
+  s0: number;
+  s1: number;
+  pulse: number;
+  rotSpeed: number;
+  groundY: number;
+  splashColor: number;
+  sizeX: number;
+  sizeY: number;
+}
+
+interface AmbientOpts {
+  kind: AmbientKind;
+  tex: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  s0?: number;
+  s1?: number;
+  a0?: number;
+  a1?: number;
+  tint?: number;
+  add?: boolean;
+  depth?: number;
+  swayAmp?: number;
+  swayFreq?: number;
+  phase?: number;
+  pulse?: number;
+  rotSpeed?: number;
+  groundY?: number;
+  splashColor?: number;
+  sizeX?: number;
+  sizeY?: number;
+  angle?: number;
+}
+
+interface Follower {
+  img: Phaser.GameObjects.Image;
+  target: Phaser.GameObjects.Components.Transform & Phaser.GameObjects.GameObject;
+  color: number;
+  radius: number;
+  pulse: boolean;
+  phase: number;
+}
+
+interface FogBank {
+  img: Phaser.GameObjects.Image;
+  speed: number;
+  baseAlpha: number;
+  phase: number;
+}
+
+interface NeonGlow {
+  img: Phaser.GameObjects.Image;
+  phase: number;
+  speed: number;
+  baseA: number;
+}
+
+interface GodRay {
+  img: Phaser.GameObjects.Image;
+  phase: number;
+  speed: number;
+  baseA: number;
+  baseScaleX: number;
+  scaleY: number;
+}
+
+interface PendingBlast {
+  at: number;
+  x: number;
+  y: number;
+  scale: number;
+  palette: FxPalette;
+}
+
 const instances = new WeakMap<Phaser.Scene, Fx>();
 
 export class Fx {
@@ -61,9 +209,66 @@ export class Fx {
   private worldW = 480;
   private worldH = 270;
   private destroyed = false;
+  private lowFx: boolean;
+
+  // particle system
+  private particles: Particle[] = [];
+  private pool = new Map<string, Phaser.GameObjects.Image[]>();
+  private maxParticles: number;
+
+  // ambient
+  private ambientParts: AmbientParticle[] = [];
+  private ambientLimit: number;
+  private ambTimers = new Map<AmbientKind, number>();
+  private fogBanks: FogBank[] = [];
+  private neonGlows: NeonGlow[] = [];
+  private godRays: GodRay[] = [];
+  private alarmRect: Phaser.GameObjects.Rectangle | null = null;
+  private alarmSoundTimer = 0;
+  private lightningRect: Phaser.GameObjects.Rectangle | null = null;
+
+  // followers (attachGlow)
+  private followers: Follower[] = [];
+  private readonly maxFollowers = 44;
+
+  // screen-space
+  private barTop: Phaser.GameObjects.Rectangle | null = null;
+  private barBot: Phaser.GameObjects.Rectangle | null = null;
+  private flashRect: Phaser.GameObjects.Rectangle | null = null;
+  private flashTween: Phaser.Tweens.Tween | null = null;
+  private edgeRects: Phaser.GameObjects.Rectangle[] = [];
+  private edgeTween: Phaser.Tweens.Tween | null = null;
+  private vignetteImg: Phaser.GameObjects.Image | null = null;
+  private lowHp = false;
+  private hurtVignette = 0;
+
+  // cards / labels
+  private cardToken = 0;
+  private cardObjects: Phaser.GameObjects.GameObject[] = [];
+  private comboTween: Phaser.Tweens.Tween | null = null;
+  private comboText: Phaser.GameObjects.Text | null = null;
+
+  // timing / state
+  private timeScaleFx = 1;
+  private slowMoUntil = 0;
+  private slowMoTimeout: number | null = null;
+  private kick: { t0: number; dur: number; delta: number } | null = null;
+  private kickTimeout: number | null = null;
+  private timers: Phaser.Time.TimerEvent[] = [];
+  private pendingBlasts: PendingBlast[] = [];
+  private scorches: Phaser.GameObjects.Image[] = [];
+  private bossDeathAt = 0;
 
   private constructor(scene: Phaser.Scene) {
     this.scene = scene;
+    const nav = typeof navigator !== 'undefined' ? navigator : undefined;
+    const cores = nav?.hardwareConcurrency ?? 8;
+    const touch =
+      (nav?.maxTouchPoints ?? 0) > 0 ||
+      (typeof window !== 'undefined' && 'ontouchstart' in window);
+    this.lowFx = cores <= 4 || touch;
+    this.maxParticles = this.lowFx ? 70 : 140;
+    this.ambientLimit = this.lowFx ? 40 : 100;
   }
 
   // ---------------------------------------------------------------
@@ -79,6 +284,15 @@ export class Fx {
       g.generateTexture(key, w, h);
       g.destroy();
     };
+    const makeCanvas = (key: string, w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void) => {
+      if (scene.textures.exists(key)) return;
+      const ct = scene.textures.createCanvas(key, w, h);
+      if (!ct) return;
+      const ctx = ct.getContext();
+      draw(ctx);
+      ct.refresh();
+    };
+
     make(FX_TEX.dot, 4, 4, (g) => {
       g.fillStyle(0xffffff, 1).fillRect(1, 0, 2, 4).fillRect(0, 1, 4, 2);
     });
@@ -116,6 +330,77 @@ export class Fx {
       g.fillStyle(0x0d0914, 0.55).fillEllipse(20, 5, 40, 10);
       g.fillStyle(0x0d0914, 0.75).fillEllipse(20, 5, 24, 6);
     });
+    make(FX_TEX.bubble, 8, 8, (g) => {
+      g.fillStyle(0xffffff, 0.14).fillCircle(4, 4, 3);
+      g.lineStyle(1, 0xffffff, 0.85).strokeCircle(4, 4, 3);
+      g.fillStyle(0xffffff, 0.9).fillRect(2, 2, 2, 2);
+    });
+
+    // Soft fog bank (radial blurred blob)
+    makeCanvas(FX_TEX.fog, 160, 64, (ctx) => {
+      const grd = ctx.createRadialGradient(80, 32, 4, 80, 32, 76);
+      grd.addColorStop(0, 'rgba(255,255,255,0.42)');
+      grd.addColorStop(0.5, 'rgba(255,255,255,0.2)');
+      grd.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = grd;
+      ctx.fillRect(0, 0, 160, 64);
+    });
+
+    // God-ray shaft (horizontal soft falloff + vertical fade)
+    makeCanvas(FX_TEX.ray, 32, 200, (ctx) => {
+      const h = ctx.createLinearGradient(0, 0, 32, 0);
+      h.addColorStop(0, 'rgba(255,255,255,0)');
+      h.addColorStop(0.45, 'rgba(255,255,255,0.55)');
+      h.addColorStop(0.55, 'rgba(255,255,255,0.55)');
+      h.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = h;
+      ctx.fillRect(0, 0, 32, 200);
+      ctx.globalCompositeOperation = 'destination-in';
+      const v = ctx.createLinearGradient(0, 0, 0, 200);
+      v.addColorStop(0, 'rgba(255,255,255,0)');
+      v.addColorStop(0.14, 'rgba(255,255,255,1)');
+      v.addColorStop(0.72, 'rgba(255,255,255,0.75)');
+      v.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = v;
+      ctx.fillRect(0, 0, 32, 200);
+      ctx.globalCompositeOperation = 'source-over';
+    });
+
+    // Jagged lightning bolt
+    makeCanvas(FX_TEX.bolt, 24, 96, (ctx) => {
+      const pts: [number, number][] = [
+        [12, 0],
+        [16, 18],
+        [8, 22],
+        [15, 42],
+        [6, 46],
+        [13, 68],
+        [4, 72],
+        [10, 96],
+      ];
+      const stroke = (w: number, style: string) => {
+        ctx.strokeStyle = style;
+        ctx.lineWidth = w;
+        ctx.lineJoin = 'miter';
+        ctx.beginPath();
+        pts.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+        ctx.stroke();
+      };
+      stroke(6, 'rgba(150,210,255,0.45)');
+      stroke(3, 'rgba(210,240,255,0.9)');
+      stroke(1.4, 'rgba(255,255,255,1)');
+    });
+
+    // Edge vignette mask (white gradient, tinted red at runtime)
+    makeCanvas(FX_TEX.vignette, 480, 270, (ctx) => {
+      const grd = ctx.createRadialGradient(240, 135, 70, 240, 135, 300);
+      grd.addColorStop(0, 'rgba(255,255,255,0)');
+      grd.addColorStop(0.5, 'rgba(255,255,255,0.04)');
+      grd.addColorStop(0.78, 'rgba(255,255,255,0.32)');
+      grd.addColorStop(1, 'rgba(255,255,255,0.92)');
+      ctx.fillStyle = grd;
+      ctx.fillRect(0, 0, 480, 270);
+    });
   }
 
   /** Create the Fx instance for a GameScene (call in create()). Replaces any previous one. */
@@ -135,24 +420,183 @@ export class Fx {
 
   /** Camera post-processing for the world (bloom / vignette on WebGL; no-op on Canvas). */
   public setupCamera(world: WorldId): void {
-    void world;
+    if (this.destroyed) return;
+    const cam = this.scene.cameras?.main;
+    if (!cam) return;
+    const renderer = this.scene.game?.renderer;
+    if (!renderer || renderer.type !== Phaser.WEBGL) return;
+    const post = cam.postFX as Phaser.GameObjects.Components.FX | undefined;
+    if (!post || typeof post.addVignette !== 'function') return;
+    try {
+      post.clear();
+      post.addVignette(0.5, 0.5, 0.84, 0.34);
+      if (!this.lowFx) {
+        // Subtle bloom: enough to make embers/plasma glow without smearing pixels.
+        post.addBloom(0xffffff, 0, 0, 1, 0.4, 3);
+      }
+      const cm = post.addColorMatrix();
+      if (world === 2) {
+        // World 2: toxic green grade
+        cm.set([
+          0.93, 0.03, 0.0, 0.0, 0.0,
+          0.01, 1.06, 0.0, 0.0, 0.01,
+          0.0, 0.03, 0.88, 0.0, 0.0,
+          0.0, 0.0, 0.0, 1.0, 0.0,
+        ]);
+      } else {
+        // World 1: warm, slightly apocalyptic red/amber grade
+        cm.set([
+          1.08, 0.02, 0.0, 0.0, 0.008,
+          0.0, 1.0, 0.0, 0.0, 0.0,
+          0.0, 0.0, 0.89, 0.0, 0.0,
+          0.0, 0.0, 0.0, 1.0, 0.0,
+        ]);
+      }
+    } catch {
+      // Some mobile GPUs lack the float framebuffers post FX need: silently skip.
+    }
   }
 
   /** Start weather / ambient effects for the level. */
   public startAmbient(kinds: AmbientKind[], worldW: number, worldH: number): void {
+    if (this.destroyed) return;
+    this.clearAmbient();
     this.ambientKinds = kinds.slice();
     this.worldW = worldW;
     this.worldH = worldH;
+    const has = (k: AmbientKind) => this.ambientKinds.includes(k);
+    for (const k of this.ambientKinds) {
+      this.ambTimers.set(k, Phaser.Math.Between(0, 300));
+    }
+    if (has('fog')) this.createFog();
+    if (has('neon')) this.createNeon();
+    if (has('godrays')) this.createGodRays();
+    if (has('alarm')) {
+      this.alarmRect = this.scene.add
+        .rectangle(480, 270, 492, 282, 0xff0b18, 1)
+        .setScrollFactor(0)
+        .setDepth(90)
+        .setAlpha(0);
+      this.alarmSoundTimer = Phaser.Math.Between(2500, 5000);
+    }
+    if (has('lightning')) {
+      this.lightningRect = this.scene.add
+        .rectangle(480, 270, 492, 282, 0xdff0ff, 1)
+        .setScrollFactor(0)
+        .setDepth(91)
+        .setAlpha(0);
+    }
   }
 
   /** Per-frame update (GameScene.update calls this with its clamped dt in ms). */
   public update(dt: number): void {
-    void dt;
+    if (this.destroyed) return;
+    const now = performance.now();
+    if (this.slowMoUntil > 0 && now >= this.slowMoUntil) {
+      this.restoreTimeScales();
+    }
+    this.applyKick(now);
+
+    // pending boss-death blasts run on real time (independent of slow-mo)
+    if (this.pendingBlasts.length > 0) {
+      for (let i = this.pendingBlasts.length - 1; i >= 0; i--) {
+        const b = this.pendingBlasts[i];
+        if (now >= b.at) {
+          this.pendingBlasts.splice(i, 1);
+          this.explosion(b.x, b.y, b.scale, b.palette);
+          this.shockRing(b.x, b.y, 58 * b.scale, PALETTES[b.palette][1], 460);
+          SoundEngine.playExplosion(b.scale > 2);
+        }
+      }
+    }
+
+    const fxDt = dt * this.timeScaleFx;
+    this.updateParticles(fxDt);
+    this.updateFollowers(now);
+    this.updateAmbient(dt, now);
+    this.updateVignette(now, dt);
   }
 
   public destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.lowHp = false;
+    this.hurtVignette = 0;
+
+    this.restoreTimeScales();
+    if (this.kickTimeout !== null) {
+      window.clearTimeout(this.kickTimeout);
+      this.kickTimeout = null;
+    }
+    this.kick = null;
+    try {
+      const cam = this.scene?.cameras?.main;
+      if (cam) {
+        cam.setZoom(2);
+        const post = cam.postFX as Phaser.GameObjects.Components.FX | undefined;
+        if (post && typeof post.clear === 'function') post.clear();
+      }
+    } catch {
+      /* scene may already be tearing down */
+    }
+
+    for (const t of this.timers) t.remove(false);
+    this.timers = [];
+    this.pendingBlasts = [];
+
+    for (const p of this.particles) p.img.destroy();
+    this.particles = [];
+    for (const p of this.ambientParts) p.img.destroy();
+    this.ambientParts = [];
+    for (const f of this.followers) f.img.destroy();
+    this.followers = [];
+
+    this.clearAmbient();
+
+    for (const s of this.scorches) s.destroy();
+    this.scorches = [];
+
+    for (const obj of this.cardObjects) {
+      try {
+        this.scene.tweens.killTweensOf(obj);
+      } catch {
+        /* ignore */
+      }
+      obj.destroy();
+    }
+    this.cardObjects = [];
+    if (this.comboText) {
+      try {
+        this.scene.tweens.killTweensOf(this.comboText);
+      } catch {
+        /* ignore */
+      }
+      this.comboText.destroy();
+      this.comboText = null;
+    }
+    this.comboTween?.stop();
+    this.comboTween = null;
+
+    for (const arr of this.pool.values()) {
+      for (const img of arr) img.destroy();
+    }
+    this.pool.clear();
+
+    this.barTop?.destroy();
+    this.barBot?.destroy();
+    this.barTop = null;
+    this.barBot = null;
+    this.flashTween?.stop();
+    this.flashTween = null;
+    this.flashRect?.destroy();
+    this.flashRect = null;
+    this.edgeTween?.stop();
+    this.edgeTween = null;
+    for (const r of this.edgeRects) r.destroy();
+    this.edgeRects = [];
+    this.vignetteImg?.destroy();
+    this.vignetteImg = null;
+
     this.ambientKinds = [];
     if (instances.get(this.scene) === this) instances.delete(this.scene);
   }
@@ -163,42 +607,654 @@ export class Fx {
 
   /** Big multi-layer explosion (flash, fireball, shock ring, debris, smoke, scorch). scale 1 = barrel. */
   public explosion(x: number, y: number, scale = 1, palette: FxPalette = 'fire'): void {
-    this.burst(x, y, Math.round(14 * scale), PALETTES[palette], 60 * scale, 500);
-    this.shockRing(x, y, 40 * scale, PALETTES[palette][1]);
+    if (this.destroyed) return;
+    const s = Phaser.Math.Clamp(scale, 0.4, 3.2);
+    const pal = PALETTES[palette] ?? PALETTES.fire;
+    const lf = this.lowFx ? 0.5 : 1;
+
+    // 1) white-hot core flash + additive light halo
+    const core = this.scene.add
+      .image(x, y, FX_TEX.glow)
+      .setDepth(36)
+      .setTint(0xffffff)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setScale(0.45 * s)
+      .setAlpha(0.95);
+    this.scene.tweens.add({
+      targets: core,
+      scale: 1.5 * s,
+      alpha: 0,
+      duration: 150,
+      ease: 'Quad.easeOut',
+      onComplete: () => core.destroy(),
+    });
+    this.spawnParticle({
+      tex: FX_TEX.glow,
+      x,
+      y,
+      life: 300,
+      s0: 0.7 * s,
+      s1: 2.2 * s,
+      a0: 0.85,
+      a1: 0,
+      tint: pal[1],
+      add: true,
+      depth: 33,
+    });
+    this.spawnParticle({
+      tex: FX_TEX.glow,
+      x,
+      y,
+      life: 480,
+      s0: 0.5 * s,
+      s1: 1.7 * s,
+      a0: 0.55,
+      a1: 0,
+      tint: pal[2],
+      add: true,
+      depth: 32,
+    });
+
+    // 2) expanding fireball / plasma puffs
+    const puffs = Math.max(2, Math.round(9 * Math.min(1.5, s) * lf));
+    for (let i = 0; i < puffs; i++) {
+      const ang = Phaser.Math.FloatBetween(0, Math.PI * 2);
+      const dist = Phaser.Math.FloatBetween(0, 12 * s);
+      const spd = Phaser.Math.FloatBetween(18, 62) * s;
+      this.spawnParticle({
+        tex: FX_TEX.glow,
+        x: x + Math.cos(ang) * dist,
+        y: y + Math.sin(ang) * dist * 0.8,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 14,
+        life: Phaser.Math.Between(240, 480),
+        gravity: -18,
+        drag: 2.6,
+        s0: Phaser.Math.FloatBetween(0.2, 0.34) * s,
+        s1: Phaser.Math.FloatBetween(0.62, 0.95) * s,
+        a0: 0.9,
+        a1: 0,
+        tint: pal[Phaser.Math.Between(0, 2)],
+        add: true,
+        depth: 34,
+        rotSpeed: Phaser.Math.Between(-90, 90),
+      });
+    }
+
+    // 3) shock rings
+    this.shockRing(x, y, 34 * s + 16, pal[1], 380);
+    this.shockRing(x, y, 22 * s + 8, 0xffffff, 230);
+
+    // 4) debris shards with gravity + bounce
+    const debrisN = Math.max(2, Math.round(10 * Math.min(1.4, s) * lf));
+    const debrisCols = [pal[2], pal[3], 0x93a6b8, 0x2c2e3d, pal[1]];
+    for (let i = 0; i < debrisN; i++) {
+      const dir = randSign();
+      const spd = Phaser.Math.FloatBetween(45, 130) * s;
+      this.spawnParticle({
+        tex: FX_TEX.shard,
+        x: x + Phaser.Math.Between(-4, 4),
+        y: y - 2,
+        vx: dir * spd,
+        vy: -Phaser.Math.FloatBetween(50, 180) * Math.min(1.5, s),
+        life: Phaser.Math.Between(850, 1600),
+        gravity: 620,
+        drag: 0.25,
+        s0: Phaser.Math.FloatBetween(0.7, 1.5),
+        s1: 0.7,
+        a0: 1,
+        a1: 0.85,
+        tint: debrisCols[i % debrisCols.length],
+        depth: 33,
+        rotSpeed: Phaser.Math.Between(-500, 500),
+        floorY: y + 12,
+        bounce: 0.42,
+      });
+    }
+
+    // 5) lingering smoke rising after the blast
+    const smokeN = Math.max(2, Math.round(6 * Math.min(1.5, s) * lf));
+    for (let i = 0; i < smokeN; i++) {
+      this.spawnParticle({
+        tex: FX_TEX.smoke,
+        x: x + Phaser.Math.Between(-10 * s, 10 * s),
+        y: y + Phaser.Math.Between(-8 * s, 6 * s),
+        vx: Phaser.Math.Between(-16, 16),
+        vy: Phaser.Math.Between(-32, -10),
+        life: Phaser.Math.Between(700, 1400),
+        drag: 1.1,
+        gravity: -12,
+        s0: Phaser.Math.FloatBetween(0.45, 0.7) * s,
+        s1: Phaser.Math.FloatBetween(1.2, 1.8) * s,
+        a0: 0.5,
+        a1: 0,
+        tint: 0x4a4450,
+        depth: 31,
+        rotSpeed: Phaser.Math.Between(-70, 70),
+      });
+    }
+
+    // 6) embers
+    const emberN = Math.max(2, Math.round(10 * Math.min(1.4, s) * lf));
+    for (let i = 0; i < emberN; i++) {
+      this.spawnParticle({
+        tex: FX_TEX.ember,
+        x: x + Phaser.Math.Between(-12 * s, 12 * s),
+        y: y + Phaser.Math.Between(-10 * s, 8 * s),
+        vx: Phaser.Math.Between(-34, 34),
+        vy: Phaser.Math.Between(-80, -20),
+        life: Phaser.Math.Between(480, 1050),
+        gravity: -32,
+        drag: 0.8,
+        s0: Phaser.Math.FloatBetween(1.2, 2.0),
+        s1: 0.4,
+        a0: 1,
+        a1: 0,
+        tint: pal[i % 2 === 0 ? 0 : 1],
+        add: true,
+        depth: 34,
+      });
+    }
+
+    // 7) floor scorch decal (fades after ~12 s)
+    this.addScorch(x, y + 12, s);
+
+    // 8) camera juice
+    const cam = this.scene.cameras.main;
+    cam.shake(140 + 110 * s, Phaser.Math.Clamp(0.004 + 0.006 * s, 0.005, 0.02));
+    if (s >= 0.9) this.cameraKick(0.025 * Math.min(2, s), 170);
   }
 
   /** Bullet impact on an enemy or wall. dir = bullet travel direction. */
   public impact(x: number, y: number, dir: 1 | -1, palette: FxPalette = 'blood'): void {
-    this.burst(x + dir * 2, y, 4, PALETTES[palette], 14, 200);
+    if (this.destroyed) return;
+    const pal = PALETTES[palette] ?? PALETTES.blood;
+    const n = this.lowFx ? 3 : 5;
+    const add = palette === 'plasma' || palette === 'electric' || palette === 'fire';
+    for (let i = 0; i < n; i++) {
+      const back = Phaser.Math.FloatBetween(18, 95);
+      const ang = Phaser.Math.FloatBetween(-0.9, 0.9);
+      this.spawnParticle({
+        tex: i === 0 ? FX_TEX.spark : FX_TEX.shard,
+        x: x + dir * 2,
+        y: y + Phaser.Math.FloatBetween(-3, 3),
+        vx: -dir * Math.cos(ang) * back,
+        vy: Math.sin(ang) * back - 12,
+        life: Phaser.Math.Between(150, 330),
+        gravity: palette === 'blood' ? 320 : 60,
+        drag: 1.2,
+        s0: Phaser.Math.FloatBetween(0.7, 1.2),
+        s1: 0.35,
+        a0: 1,
+        a1: 0,
+        tint: pal[i % 3],
+        add: add && i === 0,
+        depth: 33,
+        rotSpeed: Phaser.Math.Between(-260, 260),
+      });
+    }
+    this.spawnParticle({
+      tex: FX_TEX.glow,
+      x: x + dir * 2,
+      y,
+      life: 120,
+      s0: 0.14,
+      s1: 0.32,
+      a0: 0.8,
+      a1: 0,
+      tint: pal[1],
+      add: true,
+      depth: 33,
+    });
   }
 
   /** Extra muzzle effect for the player's weapon (the basic flash sprite is drawn by Player). */
   public muzzle(x: number, y: number, dir: 1 | -1, weapon: WeaponType): void {
-    void x;
-    void y;
-    void dir;
-    void weapon;
+    if (this.destroyed) return;
+    if (weapon === 'flame') {
+      this.spawnParticle({
+        tex: FX_TEX.glow,
+        x: x + dir * 4,
+        y,
+        vx: dir * 70,
+        vy: Phaser.Math.Between(-10, 10),
+        life: 110,
+        drag: 2,
+        s0: 0.26,
+        s1: 0.46,
+        a0: 0.85,
+        a1: 0,
+        tint: 0xff8a1e,
+        add: true,
+        depth: 23,
+      });
+      for (let i = 0; i < 2; i++) {
+        this.spawnParticle({
+          tex: FX_TEX.ember,
+          x: x + dir * 5,
+          y: y + Phaser.Math.Between(-2, 2),
+          vx: dir * Phaser.Math.Between(60, 130),
+          vy: Phaser.Math.Between(-24, 24),
+          life: Phaser.Math.Between(140, 260),
+          s0: 1.6,
+          s1: 0.4,
+          a0: 1,
+          a1: 0,
+          tint: i === 0 ? 0xffbe3b : 0xff5a1e,
+          add: true,
+          depth: 23,
+        });
+      }
+      return;
+    }
+    if (weapon === 'rail') {
+      this.spawnParticle({
+        tex: FX_TEX.glow,
+        x: x + dir * 5,
+        y,
+        life: 150,
+        s0: 0.55,
+        s1: 1.15,
+        a0: 0.95,
+        a1: 0,
+        tint: 0x9ff6ff,
+        add: true,
+        depth: 24,
+      });
+      this.spawnParticle({
+        tex: FX_TEX.spark,
+        x: x + dir * 10,
+        y,
+        vx: dir * 110,
+        vy: 0,
+        life: 170,
+        drag: 2.5,
+        s0: 1,
+        s1: 1.6,
+        a0: 1,
+        a1: 0,
+        tint: 0xffffff,
+        add: true,
+        depth: 24,
+        ax: 5,
+        ay: 2.2,
+      });
+      this.spawnParticle({
+        tex: FX_TEX.spark,
+        x: x + dir * 6,
+        y,
+        vx: dir * 60,
+        vy: Phaser.Math.Between(-16, 16),
+        life: 200,
+        drag: 2.5,
+        s0: 0.8,
+        s1: 1.2,
+        a0: 0.9,
+        a1: 0,
+        tint: 0x2ce0ff,
+        add: true,
+        depth: 24,
+        ax: 4,
+        ay: 1.5,
+      });
+      this.flash(0x9ff6ff, 0.13, 90);
+      return;
+    }
+    if (weapon === 'grenade') {
+      for (let i = 0; i < 2; i++) {
+        this.spawnParticle({
+          tex: FX_TEX.smoke,
+          x: x + dir * 4,
+          y: y + Phaser.Math.Between(-2, 2),
+          vx: dir * Phaser.Math.Between(18, 44),
+          vy: Phaser.Math.Between(-18, -4),
+          life: Phaser.Math.Between(280, 480),
+          drag: 1.8,
+          s0: 0.4,
+          s1: 1.1,
+          a0: 0.55,
+          a1: 0,
+          tint: 0xa9a4b2,
+          depth: 22,
+        });
+      }
+      this.spawnParticle({
+        tex: FX_TEX.glow,
+        x: x + dir * 4,
+        y,
+        life: 110,
+        s0: 0.2,
+        s1: 0.36,
+        a0: 0.7,
+        a1: 0,
+        tint: 0xffbe3b,
+        add: true,
+        depth: 23,
+      });
+      return;
+    }
+    // stapler / spread / rapid / laser
+    const color =
+      weapon === 'laser' ? 0xff5a6e : weapon === 'spread' ? 0xff9c3b : weapon === 'rapid' ? 0xfff08a : 0xffbe3b;
+    const size = weapon === 'spread' ? 0.34 : weapon === 'laser' ? 0.3 : 0.22;
+    this.spawnParticle({
+      tex: FX_TEX.glow,
+      x: x + dir * 3,
+      y,
+      life: 90,
+      s0: size * 0.7,
+      s1: size,
+      a0: 0.8,
+      a1: 0,
+      tint: color,
+      add: true,
+      depth: 23,
+    });
+    if (weapon === 'spread' || weapon === 'rapid' || weapon === 'laser') {
+      this.spawnParticle({
+        tex: FX_TEX.spark,
+        x: x + dir * 5,
+        y,
+        vx: dir * Phaser.Math.Between(80, 150),
+        vy: Phaser.Math.Between(-16, 16),
+        life: 120,
+        drag: 3,
+        s0: 0.9,
+        s1: 0.4,
+        a0: 0.95,
+        a1: 0,
+        tint: color,
+        add: true,
+        depth: 23,
+        ax: 3,
+        ay: 1.2,
+      });
+    }
   }
 
   /** Spray of gore / goo particles. amount 1 = normal hit. */
   public gore(x: number, y: number, dir: 1 | -1, kind: GoreKind, amount = 1): void {
-    this.burst(x + dir * 4, y, Math.round(6 * amount), GORE_COLORS[kind], 24, 300);
+    if (this.destroyed) return;
+    const pal = GORE_COLORS[kind] ?? GORE_COLORS.blood;
+    const lf = this.lowFx ? 0.5 : 1;
+    const count = Math.max(2, Math.round(6 * amount * lf));
+    for (let i = 0; i < count; i++) {
+      const vx = dir * Phaser.Math.FloatBetween(12, 120) * (0.7 + amount * 0.3) + Phaser.Math.FloatBetween(-24, 24);
+      const vy = Phaser.Math.FloatBetween(-150, -25);
+      if (kind === 'slime') {
+        if (i % 3 === 0) {
+          // sticky green drip
+          this.spawnParticle({
+            tex: FX_TEX.drop,
+            x: x + dir * Phaser.Math.Between(2, 10),
+            y: y + Phaser.Math.Between(-4, 4),
+            vx: vx * 0.3,
+            vy: Phaser.Math.FloatBetween(-18, 30),
+            life: Phaser.Math.Between(800, 1400),
+            gravity: 180,
+            drag: 1.8,
+            s0: Phaser.Math.FloatBetween(1.1, 1.5),
+            s1: 0.8,
+            a0: 1,
+            a1: 0.2,
+            tint: pal[i % 3],
+            depth: 32,
+            ax: 1.3,
+            ay: 1,
+            angle: 180,
+          });
+        } else {
+          this.spawnParticle({
+            tex: FX_TEX.dot,
+            x: x + dir * 4,
+            y,
+            vx,
+            vy,
+            life: Phaser.Math.Between(380, 760),
+            gravity: 420,
+            drag: 0.8,
+            s0: Phaser.Math.FloatBetween(1.1, 2.0),
+            s1: 0.7,
+            a0: 1,
+            a1: 0.35,
+            tint: pal[i % 3],
+            depth: 33,
+          });
+        }
+      } else if (kind === 'spore') {
+        const ang = Phaser.Math.FloatBetween(0, Math.PI * 2);
+        const spd = Phaser.Math.FloatBetween(10, 48);
+        if (i % 2 === 0) {
+          this.spawnParticle({
+            tex: FX_TEX.smoke,
+            x: x + dir * 3,
+            y,
+            vx: Math.cos(ang) * spd + dir * 12,
+            vy: Math.sin(ang) * spd - 12,
+            life: Phaser.Math.Between(520, 1000),
+            drag: 1.4,
+            gravity: -14,
+            s0: Phaser.Math.FloatBetween(0.35, 0.6),
+            s1: Phaser.Math.FloatBetween(1.0, 1.6),
+            a0: 0.6,
+            a1: 0,
+            tint: pal[i % 3],
+            depth: 31,
+          });
+        } else {
+          this.spawnParticle({
+            tex: FX_TEX.spore,
+            x: x + dir * 3,
+            y,
+            vx: Math.cos(ang) * spd * 1.4,
+            vy: Math.sin(ang) * spd - 16,
+            life: Phaser.Math.Between(700, 1400),
+            gravity: -12,
+            drag: 1.0,
+            s0: Phaser.Math.FloatBetween(1.2, 2.0),
+            s1: 0.7,
+            a0: 0.95,
+            a1: 0,
+            tint: pal[i % 4],
+            add: true,
+            depth: 32,
+            rotSpeed: Phaser.Math.Between(-120, 120),
+          });
+        }
+      } else if (kind === 'sap') {
+        this.spawnParticle({
+          tex: FX_TEX.dot,
+          x: x + dir * 4,
+          y,
+          vx: vx * 0.85,
+          vy,
+          life: Phaser.Math.Between(420, 800),
+          gravity: 520,
+          drag: 1.6,
+          s0: Phaser.Math.FloatBetween(1.0, 1.8),
+          s1: 0.6,
+          a0: 1,
+          a1: 0.4,
+          tint: pal[i % 3],
+          depth: 33,
+        });
+      } else if (kind === 'oil') {
+        if (i % 3 === 0) {
+          this.spawnParticle({
+            tex: FX_TEX.spark,
+            x: x + dir * 4,
+            y,
+            vx: vx * 1.2,
+            vy: Phaser.Math.FloatBetween(-110, -20),
+            life: Phaser.Math.Between(200, 420),
+            gravity: 320,
+            drag: 0.4,
+            s0: 1.2,
+            s1: 0.4,
+            a0: 1,
+            a1: 0,
+            tint: pal[2],
+            add: true,
+            depth: 34,
+            rotSpeed: Phaser.Math.Between(-200, 200),
+          });
+        } else {
+          this.spawnParticle({
+            tex: FX_TEX.shard,
+            x: x + dir * 4,
+            y,
+            vx,
+            vy,
+            life: Phaser.Math.Between(380, 720),
+            gravity: 500,
+            drag: 0.5,
+            s0: Phaser.Math.FloatBetween(0.7, 1.3),
+            s1: 0.6,
+            a0: 1,
+            a1: 0.5,
+            tint: pal[i % 2],
+            depth: 33,
+            rotSpeed: Phaser.Math.Between(-300, 300),
+          });
+        }
+      } else {
+        // blood
+        this.spawnParticle({
+          tex: FX_TEX.shard,
+          x: x + dir * 4,
+          y,
+          vx,
+          vy,
+          life: Phaser.Math.Between(360, 700),
+          gravity: 560,
+          drag: 0.25,
+          s0: Phaser.Math.FloatBetween(0.6, 1.2),
+          s1: 0.5,
+          a0: 1,
+          a1: 0.5,
+          tint: pal[i % 3],
+          depth: 33,
+          rotSpeed: Phaser.Math.Between(-360, 360),
+          ay: Phaser.Math.FloatBetween(0.7, 1.4),
+        });
+      }
+    }
   }
 
   /** Enemy death burst (called from Zombie.die / MiniBoss.die in addition to their own gibs). */
   public killBurst(x: number, y: number, dir: 1 | -1, kind: GoreKind, heavy: boolean): void {
-    this.burst(x + dir * 6, y, heavy ? 22 : 12, GORE_COLORS[kind], heavy ? 48 : 32, 460);
+    if (this.destroyed) return;
+    const pal = GORE_COLORS[kind] ?? GORE_COLORS.blood;
+    const lf = this.lowFx ? 0.5 : 1;
+    const n = Math.max(3, Math.round((heavy ? 18 : 10) * lf));
+    for (let i = 0; i < n; i++) {
+      const ang = Phaser.Math.FloatBetween(-Math.PI, Math.PI);
+      const spd = Phaser.Math.FloatBetween(40, heavy ? 190 : 130);
+      const vx = (Math.cos(ang) * 0.7 + dir * 0.55) * spd;
+      const vy = Math.sin(ang) * spd * 0.75 - Phaser.Math.FloatBetween(20, 80);
+      if (kind === 'spore') {
+        if (i % 2 === 0) {
+          this.spawnParticle({
+            tex: FX_TEX.smoke,
+            x,
+            y,
+            vx: vx * 0.5,
+            vy: vy * 0.4,
+            life: Phaser.Math.Between(700, 1300),
+            drag: 1.3,
+            gravity: -16,
+            s0: Phaser.Math.FloatBetween(0.5, 0.8),
+            s1: Phaser.Math.FloatBetween(1.5, 2.2),
+            a0: 0.65,
+            a1: 0,
+            tint: pal[i % 3],
+            depth: 31,
+          });
+        } else {
+          this.spawnParticle({
+            tex: FX_TEX.spore,
+            x,
+            y,
+            vx,
+            vy: vy * 0.6,
+            life: Phaser.Math.Between(900, 1700),
+            drag: 1.1,
+            gravity: -12,
+            s0: Phaser.Math.FloatBetween(1.3, 2.2),
+            s1: 0.8,
+            a0: 0.95,
+            a1: 0,
+            tint: pal[i % 4],
+            add: true,
+            depth: 32,
+          });
+        }
+      } else {
+        const tex = kind === 'slime' || kind === 'sap' ? FX_TEX.dot : FX_TEX.shard;
+        this.spawnParticle({
+          tex,
+          x,
+          y,
+          vx,
+          vy,
+          life: Phaser.Math.Between(heavy ? 600 : 450, heavy ? 1100 : 850),
+          gravity: 520,
+          drag: 0.6,
+          s0: Phaser.Math.FloatBetween(1.0, heavy ? 2.0 : 1.5),
+          s1: 0.6,
+          a0: 1,
+          a1: 0.35,
+          tint: pal[i % 3],
+          depth: 33,
+          rotSpeed: Phaser.Math.Between(-400, 400),
+        });
+      }
+    }
+    if (heavy) {
+      this.shockRing(x, y, 34, pal[1], 360);
+      this.glow(x, y, 30, pal[0], 220);
+      this.scene.cameras.main.shake(110, 0.005);
+    } else {
+      this.glow(x, y, 16, pal[1], 160);
+    }
+    if (kind === 'slime' || kind === 'spore') {
+      const mist = this.lowFx ? 1 : 2;
+      for (let i = 0; i < mist; i++) {
+        this.spawnParticle({
+          tex: FX_TEX.glow,
+          x: x + Phaser.Math.Between(-8, 8),
+          y: y + Phaser.Math.Between(-4, 4),
+          vx: Phaser.Math.Between(-8, 8),
+          vy: Phaser.Math.Between(-22, -6),
+          life: Phaser.Math.Between(700, 1200),
+          drag: 1.0,
+          s0: 0.35,
+          s1: 0.9,
+          a0: 0.35,
+          a1: 0,
+          tint: pal[1],
+          add: true,
+          depth: 30,
+        });
+      }
+    }
   }
 
   /** Expanding ring (shockwaves, landings, pickups). */
   public shockRing(x: number, y: number, radius: number, color: number, durationMs = 400): void {
     if (this.destroyed) return;
-    const ring = this.scene.add.image(x, y, FX_TEX.ring).setDepth(31).setTint(color).setScale(0.1);
+    const ring = this.scene.add
+      .image(x, y, FX_TEX.ring)
+      .setDepth(32)
+      .setTint(color)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setScale(0.1)
+      .setAlpha(0.95);
     this.scene.tweens.add({
       targets: ring,
-      scale: radius / 30,
+      scale: Math.max(0.12, radius / 30),
       alpha: 0,
-      duration: durationMs,
+      duration: Math.max(60, durationMs),
       ease: 'Cubic.easeOut',
       onComplete: () => ring.destroy(),
     });
@@ -212,8 +1268,15 @@ export class Fx {
       .setDepth(30)
       .setTint(color)
       .setBlendMode(Phaser.BlendModes.ADD)
-      .setScale(radius / 32);
-    this.scene.tweens.add({ targets: g, alpha: 0, duration: durationMs, onComplete: () => g.destroy() });
+      .setScale(radius / 32)
+      .setAlpha(0.85);
+    this.scene.tweens.add({
+      targets: g,
+      alpha: 0,
+      duration: Math.max(60, durationMs),
+      ease: 'Quad.easeOut',
+      onComplete: () => g.destroy(),
+    });
   }
 
   /**
@@ -226,88 +1289,1530 @@ export class Fx {
     radius: number,
     pulse = true,
   ): () => void {
-    void target;
-    void color;
-    void radius;
-    void pulse;
-    return () => {};
+    if (this.destroyed) return () => {};
+    if (this.followers.length >= this.maxFollowers) return () => {};
+    const img = this.acquireImg(FX_TEX.glow, true, 13);
+    img.setTint(color).setScale(radius / 32).setAlpha(pulse ? 0.5 : 0.45);
+    const tx = (target as unknown as { x?: number }).x ?? 0;
+    const ty = (target as unknown as { y?: number }).y ?? 0;
+    img.setPosition(tx, ty);
+    const follower: Follower = {
+      img,
+      target,
+      color,
+      radius,
+      pulse,
+      phase: Phaser.Math.FloatBetween(0, Math.PI * 2),
+    };
+    this.followers.push(follower);
+    let detached = false;
+    return () => {
+      if (detached) return;
+      detached = true;
+      if (this.destroyed) return;
+      const idx = this.followers.indexOf(follower);
+      if (idx >= 0) {
+        this.followers.splice(idx, 1);
+        this.releaseImg(FX_TEX.glow, follower.img);
+      }
+    };
   }
 
-  /** Mega boss death sequence (slow-mo, white-out, chained explosions, rings). */
+  /** Mega boss death sequence (slow-mo, white-out, chained explosions, rings, debris rain). */
   public bossDeath(x: number, y: number): void {
-    this.explosion(x, y, 2.2, 'fire');
-  }
+    if (this.destroyed) return;
+    const nowMs = performance.now();
+    // Guard: bosses and GameScene may both trigger the death sequence — never run it twice.
+    if (nowMs - this.bossDeathAt < 2500) return;
+    this.bossDeathAt = nowMs;
+    this.slowMo(0.25, 1200);
+    this.flash(0xffffff, 0.85, 340);
+    this.glow(x, y, 150, 0xffffff, 460);
+    this.glow(x, y, 100, 0xffbe3b, 700);
+    const cam = this.scene.cameras.main;
+    cam.shake(900, 0.022);
+    this.cameraKick(0.09, 300);
 
-  // ---------------------------------------------------------------
-  // Screen / camera effects
-  // ---------------------------------------------------------------
+    // chained explosions around the boss over ~1.5s (real time)
+    const now = performance.now();
+    const count = this.lowFx ? 6 : 10;
+    for (let i = 0; i < count; i++) {
+      const at = now + 160 + i * (this.lowFx ? 190 : 140) + Phaser.Math.Between(0, 60);
+      const ox = x + Phaser.Math.Between(-48, 48);
+      const oy = y + Phaser.Math.Between(-34, 26);
+      const scale = i === count - 1 ? 2.4 : Phaser.Math.FloatBetween(1.0, 1.75);
+      const palette: FxPalette = i % 3 === 0 ? 'plasma' : i % 3 === 1 ? 'fire' : 'electric';
+      this.pendingBlasts.push({ at, x: ox, y: oy, scale, palette });
+    }
+
+    // giant shock rings
+    this.shockRing(x, y, 150, 0xffffff, 700);
+    this.shockRing(x, y, 230, 0xffbe3b, 1050);
+    this.shockRing(x, y, 190, 0xff1e38, 1250);
+
+    // debris rain across the whole camera view
+    const view = cam.worldView;
+    const vx0 = view && view.width > 0 ? view.x : x - 240;
+    const vw = view && view.width > 0 ? view.width : 480;
+    const vy0 = view && view.height > 0 ? view.y : y - 135;
+    const debrisCount = this.lowFx ? 12 : 26;
+    const cols = [0x93a6b8, 0x2c2e3d, 0xffbe3b, 0xff1e38, 0xfff08a];
+    for (let i = 0; i < debrisCount; i++) {
+      this.spawnParticle({
+        tex: FX_TEX.shard,
+        x: Phaser.Math.FloatBetween(vx0, vx0 + vw),
+        y: vy0 - Phaser.Math.FloatBetween(0, 70),
+        vx: Phaser.Math.Between(-30, 30),
+        vy: Phaser.Math.Between(50, 140),
+        life: Phaser.Math.Between(1400, 2400),
+        gravity: 360,
+        drag: 0.15,
+        s0: Phaser.Math.FloatBetween(1.2, 2.2),
+        s1: 1,
+        a0: 1,
+        a1: 0.6,
+        tint: cols[i % cols.length],
+        depth: 35,
+        rotSpeed: Phaser.Math.Between(-420, 420),
+      });
+    }
+    // smoke columns + embers at the boss
+    const smokeN = this.lowFx ? 4 : 9;
+    for (let i = 0; i < smokeN; i++) {
+      this.spawnParticle({
+        tex: FX_TEX.smoke,
+        x: x + Phaser.Math.Between(-40, 40),
+        y: y + Phaser.Math.Between(-30, 20),
+        vx: Phaser.Math.Between(-16, 16),
+        vy: Phaser.Math.Between(-46, -12),
+        life: Phaser.Math.Between(900, 1900),
+        drag: 0.8,
+        gravity: -14,
+        s0: Phaser.Math.FloatBetween(0.8, 1.3),
+        s1: Phaser.Math.FloatBetween(2.0, 3.4),
+        a0: 0.5,
+        a1: 0,
+        tint: i % 2 === 0 ? 0x4a4450 : 0x2c2e3d,
+        depth: 32,
+        rotSpeed: Phaser.Math.Between(-50, 50),
+      });
+    }
+  }
 
   /** Full-screen colour flash. */
   public flash(color = 0xffffff, alpha = 0.6, durationMs = 120): void {
     if (this.destroyed) return;
-    const c = Phaser.Display.Color.IntegerToColor(color);
-    this.scene.cameras.main.flash(durationMs, c.red, c.green, c.blue, false);
-    void alpha;
+    if (!this.flashRect) {
+      this.flashRect = this.scene.add
+        .rectangle(480, 270, 492, 282, color, 1)
+        .setScrollFactor(0)
+        .setDepth(92)
+        .setAlpha(0);
+    }
+    this.flashTween?.stop();
+    this.flashRect.setFillStyle(color, 1);
+    this.flashRect.setAlpha(Phaser.Math.Clamp(alpha, 0, 1));
+    this.flashTween = this.scene.tweens.add({
+      targets: this.flashRect,
+      alpha: 0,
+      duration: Math.max(40, durationMs),
+      ease: 'Quad.easeOut',
+    });
   }
 
   /** Brief slow motion (physics + tweens + anims). Always restores to 1. */
   public slowMo(timeScale = 0.3, durationMs = 600): void {
-    void timeScale;
-    void durationMs;
+    if (this.destroyed) return;
+    const ts = Phaser.Math.Clamp(timeScale, 0.05, 1);
+    const dur = Math.max(50, durationMs);
+    if (ts >= 0.999) {
+      this.restoreTimeScales();
+      return;
+    }
+    const s = this.scene;
+    try {
+      if (s.physics?.world) s.physics.world.timeScale = 1 / ts; // Arcade: >1 = slower
+      if (s.tweens) s.tweens.timeScale = ts;
+      if (s.anims) s.anims.globalTimeScale = ts;
+      if (s.time) s.time.timeScale = ts;
+    } catch {
+      /* ignore */
+    }
+    this.timeScaleFx = ts;
+    this.slowMoUntil = performance.now() + dur;
+    if (this.slowMoTimeout !== null) window.clearTimeout(this.slowMoTimeout);
+    this.slowMoTimeout = window.setTimeout(() => {
+      this.slowMoTimeout = null;
+      if (!this.destroyed) this.restoreTimeScales();
+    }, dur + 140);
   }
 
   /** Quick zoom punch-in that returns to the base zoom (GameScene base zoom = 2). */
   public cameraKick(zoomDelta = 0.06, durationMs = 160): void {
-    void zoomDelta;
-    void durationMs;
+    if (this.destroyed) return;
+    const dur = Math.max(60, durationMs);
+    this.kick = { t0: performance.now(), dur, delta: Math.max(0, zoomDelta) };
+    if (this.kickTimeout !== null) window.clearTimeout(this.kickTimeout);
+    this.kickTimeout = window.setTimeout(() => {
+      this.kickTimeout = null;
+      if (!this.destroyed && this.kick) {
+        this.kick = null;
+        this.setBaseZoom();
+      }
+    }, dur + 140);
+    this.applyKick(performance.now());
   }
 
   /** Cinematic black bars top/bottom. */
   public letterbox(on: boolean, durationMs = 400): void {
-    void on;
-    void durationMs;
+    if (this.destroyed) return;
+    this.ensureBars();
+    const top = this.barTop;
+    const bot = this.barBot;
+    if (!top || !bot) return;
+    const dur = Math.max(40, durationMs);
+    this.scene.tweens.killTweensOf([top, bot]);
+    if (on) {
+      this.scene.tweens.add({
+        targets: top,
+        y: VIEW_T + BAR_H / 2,
+        duration: dur,
+        ease: 'Cubic.easeOut',
+      });
+      this.scene.tweens.add({
+        targets: bot,
+        y: VIEW_B - BAR_H / 2,
+        duration: dur,
+        ease: 'Cubic.easeOut',
+      });
+    } else {
+      this.scene.tweens.add({
+        targets: top,
+        y: VIEW_T - BAR_H / 2 - 4,
+        duration: dur,
+        ease: 'Cubic.easeIn',
+      });
+      this.scene.tweens.add({
+        targets: bot,
+        y: VIEW_B + BAR_H / 2 + 4,
+        duration: dur,
+        ease: 'Cubic.easeIn',
+      });
+    }
   }
 
   /** Cinematic level intro title (texts come from translations / level data). */
   public titleCard(title: string, subtitle: string): void {
-    void title;
-    void subtitle;
+    if (this.destroyed) return;
+    const token = this.beginCard();
+    this.letterbox(true, 300);
+    const titleText = this.makeScreenText(title, 234, 32, '#fff7e8', 9);
+    titleText.setScale(0.94).setAlpha(0);
+    const line = this.scene.add
+      .rectangle(480, 262, 230, 3, 0xffbe3b, 0.9)
+      .setScrollFactor(0)
+      .setDepth(111)
+      .setScale(0.01, 1);
+    const subText = this.makeScreenText('', 286, 19, '#ffbe3b', 6);
+    subText.setAlpha(0);
+    this.cardObjects.push(titleText, line, subText);
+
+    this.scene.tweens.add({ targets: titleText, scale: 0.5, alpha: 1, duration: 250, ease: 'Back.easeOut' });
+    this.scene.tweens.add({ targets: line, scaleX: 1, duration: 360, delay: 100, ease: 'Cubic.easeOut' });
+
+    this.schedule(300, () => {
+      if (token !== this.cardToken || this.destroyed) return;
+      subText.setAlpha(1).setText('');
+      const proxy = { n: 0 };
+      const dur = Phaser.Math.Clamp(subtitle.length * 26, 160, 720);
+      this.scene.tweens.add({
+        targets: proxy,
+        n: subtitle.length,
+        duration: dur,
+        ease: 'Linear',
+        onUpdate: () => {
+          if (subText.active) subText.setText(subtitle.slice(0, Math.max(0, Math.round(proxy.n))));
+        },
+        onComplete: () => {
+          if (subText.active) subText.setText(subtitle);
+        },
+      });
+    });
+    this.schedule(1950, () => {
+      if (token !== this.cardToken || this.destroyed) return;
+      this.scene.tweens.add({
+        targets: [titleText, line, subText],
+        alpha: 0,
+        duration: 240,
+        ease: 'Quad.easeIn',
+      });
+    });
+    this.schedule(2200, () => {
+      if (token !== this.cardToken || this.destroyed) return;
+      this.letterbox(false, 320);
+    });
   }
 
   /** Boss intro: letterbox + name slam + shake. */
   public bossIntro(name: string, subtitle: string): void {
-    void name;
-    void subtitle;
+    if (this.destroyed) return;
+    const token = this.beginCard();
+    this.letterbox(true, 280);
+    const strobe = this.scene.add
+      .rectangle(480, 270, 492, 282, 0xff0b18, 1)
+      .setScrollFactor(0)
+      .setDepth(105)
+      .setAlpha(0);
+    const titleText = this.makeScreenText(name, 246, 36, '#ff1e38', 11);
+    titleText.setScale(0.96).setAlpha(0);
+    const line = this.scene.add
+      .rectangle(480, 272, 270, 3, 0xff1e38, 1)
+      .setScrollFactor(0)
+      .setDepth(111)
+      .setScale(0.01, 1);
+    const subText = this.makeScreenText(subtitle, 294, 20, '#fff7e8', 7);
+    subText.setAlpha(0);
+    this.cardObjects.push(strobe, titleText, line, subText);
+
+    // red warning strobe
+    this.scene.tweens.add({
+      targets: strobe,
+      alpha: 0.42,
+      duration: 110,
+      yoyo: true,
+      repeat: 5,
+      ease: 'Sine.easeInOut',
+      onComplete: () => strobe.setAlpha(0),
+    });
+    this.scene.tweens.add({ targets: titleText, scale: 0.5, alpha: 1, duration: 280, ease: 'Back.easeOut' });
+    this.scene.tweens.add({ targets: line, scaleX: 1, duration: 380, delay: 120, ease: 'Cubic.easeOut' });
+    this.scene.tweens.add({ targets: subText, alpha: 1, duration: 240, delay: 220 });
+    this.scene.cameras.main.shake(620, 0.016);
+    SoundEngine.playBigImpact();
+
+    this.schedule(2150, () => {
+      if (token !== this.cardToken || this.destroyed) return;
+      if (strobe.active) strobe.setAlpha(0);
+      this.scene.tweens.add({
+        targets: [titleText, line, subText],
+        alpha: 0,
+        duration: 240,
+        ease: 'Quad.easeIn',
+      });
+    });
+    this.schedule(2400, () => {
+      if (token !== this.cardToken || this.destroyed) return;
+      this.letterbox(false, 320);
+    });
   }
 
   /** Combo tier reached (1 = BRUTAL, 2 = MASSACRE, 3 = BLOODBATH): screen-edge pulse etc. */
   public comboTier(tier: 1 | 2 | 3, label: string): void {
-    void tier;
-    void label;
+    if (this.destroyed) return;
+    const color = tier === 3 ? 0xff1e38 : tier === 2 ? 0xff7a1e : 0xffe14a;
+    this.edgePulse(color, tier === 3 ? 0.62 : tier === 2 ? 0.45 : 0.32, 640);
+    if (tier === 3) {
+      this.hurtVignette = Math.max(this.hurtVignette, 0.55);
+      const count = this.lowFx ? 6 : 12;
+      for (let i = 0; i < count; i++) {
+        const px = 258 + (i * 444) / Math.max(1, count - 1);
+        const fx = this.scene.add
+          .image(px, 398, FX_TEX.glow)
+          .setScrollFactor(0)
+          .setDepth(89)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setTint(i % 2 === 0 ? 0xff3b1b : 0xffbe3b)
+          .setScale(0.55)
+          .setAlpha(0.85);
+        this.scene.tweens.add({
+          targets: fx,
+          scale: 1.35,
+          y: fx.y - Phaser.Math.Between(14, 34),
+          alpha: 0,
+          duration: Phaser.Math.Between(520, 780),
+          delay: Phaser.Math.Between(0, 120),
+          ease: 'Quad.easeOut',
+          onComplete: () => fx.destroy(),
+        });
+      }
+    } else if (tier === 2) {
+      this.hurtVignette = Math.max(this.hurtVignette, 0.25);
+    }
+
+    if (this.comboText) {
+      this.scene.tweens.killTweensOf(this.comboText);
+      this.comboText.destroy();
+      this.comboText = null;
+    }
+    const txt = this.makeScreenText(label, 262, 44, `#${color.toString(16).padStart(6, '0')}`, 11);
+    txt.setDepth(113).setScale(0.95).setAlpha(0);
+    this.comboText = txt;
+    this.scene.tweens.add({ targets: txt, scale: 0.5, alpha: 1, duration: 220, ease: 'Back.easeOut' });
+    this.schedule(560, () => {
+      if (this.destroyed || !txt.active) return;
+      this.scene.tweens.add({
+        targets: txt,
+        y: txt.y - 14,
+        alpha: 0,
+        duration: 320,
+        ease: 'Quad.easeIn',
+        onComplete: () => {
+          if (this.comboText === txt) this.comboText = null;
+          txt.destroy();
+        },
+      });
+    });
+    // soft radial light behind the label
+    const halo = this.scene.add
+      .image(480, 262, FX_TEX.glow)
+      .setScrollFactor(0)
+      .setDepth(110)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setTint(color)
+      .setScale(1.4)
+      .setAlpha(0.5);
+    this.scene.tweens.add({
+      targets: halo,
+      scale: 3.2,
+      alpha: 0,
+      duration: 620,
+      ease: 'Quad.easeOut',
+      onComplete: () => halo.destroy(),
+    });
+  }
+
+  // ---------------------------------------------------------------
+  // Extra helpers used by GameScene / bosses (additive to the contract)
+  // ---------------------------------------------------------------
+
+  /** Low-HP heartbeat vignette toggle (red pulse when hp <= 1). */
+  public setLowHp(on: boolean): void {
+    this.lowHp = on;
+  }
+
+  /** Pulse the red damage vignette (player hurt / combo tier). */
+  public hurtPulse(): void {
+    if (this.destroyed) return;
+    this.hurtVignette = Math.max(this.hurtVignette, 0.72);
+    this.ensureVignette();
+  }
+
+  /** Sparkly radial burst (pickups, checkpoints, portal unlock, celebrations). */
+  public sparkle(x: number, y: number, color: number, count = 10, spread = 1): void {
+    if (this.destroyed) return;
+    const n = Math.max(1, Math.round(count * (this.lowFx ? 0.5 : 1)));
+    for (let i = 0; i < n; i++) {
+      const ang = Phaser.Math.FloatBetween(0, Math.PI * 2);
+      const spd = Phaser.Math.FloatBetween(30, 120) * spread;
+      this.spawnParticle({
+        tex: FX_TEX.spark,
+        x,
+        y: y + Phaser.Math.FloatBetween(-4, 4),
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 20,
+        life: Phaser.Math.Between(260, 620),
+        gravity: -30,
+        drag: 1.4,
+        s0: Phaser.Math.FloatBetween(0.8, 1.4),
+        s1: 0.3,
+        a0: 1,
+        a1: 0,
+        tint: color,
+        add: true,
+        depth: 34,
+        rotSpeed: Phaser.Math.Between(-240, 240),
+        angle: ang * 57.2958,
+        ax: 1.4,
+        ay: 0.9,
+      });
+    }
+    this.spawnParticle({
+      tex: FX_TEX.glow,
+      x,
+      y,
+      life: 260,
+      s0: 0.3 * spread,
+      s1: 0.75 * spread,
+      a0: 0.7,
+      a1: 0,
+      tint: color,
+      add: true,
+      depth: 33,
+    });
+  }
+
+  /** Confetti-gore celebration burst for level clears. */
+  public confetti(x: number, y: number, count = 24): void {
+    if (this.destroyed) return;
+    const n = Math.round(count * (this.lowFx ? 0.5 : 1));
+    const cols = [0xffe14a, 0xff1e38, 0x38e8ff, 0xa8ff3e, 0xff8a1e, 0xff3bd0, 0xf2e8d5];
+    for (let i = 0; i < n; i++) {
+      const ang = Phaser.Math.FloatBetween(-Math.PI * 0.95, -Math.PI * 0.05);
+      const spd = Phaser.Math.FloatBetween(70, 200);
+      this.spawnParticle({
+        tex: FX_TEX.shard,
+        x: x + Phaser.Math.Between(-6, 6),
+        y: y + Phaser.Math.Between(-6, 6),
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        life: Phaser.Math.Between(1100, 2000),
+        gravity: 300,
+        drag: 0.6,
+        s0: Phaser.Math.FloatBetween(1.1, 1.8),
+        s1: 0.9,
+        a0: 1,
+        a1: 0.4,
+        tint: cols[i % cols.length],
+        depth: 36,
+        rotSpeed: Phaser.Math.Between(-480, 480),
+      });
+    }
+    this.spawnParticle({
+      tex: FX_TEX.glow,
+      x,
+      y,
+      life: 480,
+      s0: 0.4,
+      s1: 1.4,
+      a0: 0.8,
+      a1: 0,
+      tint: 0xffe14a,
+      add: true,
+      depth: 34,
+    });
+  }
+
+  /** Puff of smoke (engine trails, damaged machinery, vents). */
+  public smokePuff(x: number, y: number, color = 0x5a5560, count = 3, scale = 1): void {
+    if (this.destroyed) return;
+    const n = Math.max(1, Math.round(count * (this.lowFx ? 0.5 : 1)));
+    for (let i = 0; i < n; i++) {
+      this.spawnParticle({
+        tex: FX_TEX.smoke,
+        x: x + Phaser.Math.Between(-4, 4),
+        y: y + Phaser.Math.Between(-4, 4),
+        vx: Phaser.Math.Between(-14, 14),
+        vy: Phaser.Math.Between(-34, -12),
+        life: Phaser.Math.Between(600, 1150),
+        drag: 1.0,
+        gravity: -12,
+        s0: Phaser.Math.FloatBetween(0.45, 0.7) * scale,
+        s1: Phaser.Math.FloatBetween(1.1, 1.6) * scale,
+        a0: 0.5,
+        a1: 0,
+        tint: color,
+        depth: 31,
+        rotSpeed: Phaser.Math.Between(-90, 90),
+      });
+    }
+  }
+
+  /** Dust ring when the player/entity lands on the floor. */
+  public landDust(x: number, y: number, strength = 1): void {
+    if (this.destroyed) return;
+    const s = Phaser.Math.Clamp(strength, 0.4, 1.6);
+    this.shockRing(x, y, 10 + 9 * s, 0xd8d4e8, 240);
+    const n = Math.max(1, Math.round((this.lowFx ? 3 : 6) * s));
+    for (let i = 0; i < n; i++) {
+      const dir = i % 2 === 0 ? -1 : 1;
+      this.spawnParticle({
+        tex: FX_TEX.smoke,
+        x: x + dir * Phaser.Math.Between(2, 8),
+        y: y - 2,
+        vx: dir * Phaser.Math.Between(20, 52) * s,
+        vy: -Phaser.Math.Between(4, 18),
+        life: Phaser.Math.Between(240, 440),
+        drag: 2.4,
+        gravity: -8,
+        s0: Phaser.Math.FloatBetween(0.28, 0.45),
+        s1: Phaser.Math.FloatBetween(0.75, 1.15),
+        a0: 0.42,
+        a1: 0,
+        tint: 0xbfb9c9,
+        depth: 17,
+      });
+    }
   }
 
   // ---------------------------------------------------------------
   // Internal helpers
   // ---------------------------------------------------------------
 
-  private burst(x: number, y: number, count: number, colors: number[], spread: number, duration: number): void {
+  private schedule(delayMs: number, fn: () => void): void {
     if (this.destroyed) return;
+    let ev: Phaser.Time.TimerEvent | null = null;
+    ev = this.scene.time.delayedCall(delayMs, () => {
+      if (ev) {
+        const idx = this.timers.indexOf(ev);
+        if (idx >= 0) this.timers.splice(idx, 1);
+      }
+      if (this.destroyed) return;
+      fn();
+    });
+    this.timers.push(ev);
+  }
+
+  private restoreTimeScales(): void {
+    this.timeScaleFx = 1;
+    this.slowMoUntil = 0;
+    if (this.slowMoTimeout !== null) {
+      window.clearTimeout(this.slowMoTimeout);
+      this.slowMoTimeout = null;
+    }
+    const s = this.scene;
+    if (!s) return;
+    try {
+      if (s.physics?.world) s.physics.world.timeScale = 1;
+      if (s.tweens) s.tweens.timeScale = 1;
+      if (s.anims) s.anims.globalTimeScale = 1;
+      if (s.time) s.time.timeScale = 1;
+    } catch {
+      /* ignore */
+    }
+  }
+
+  private applyKick(now: number): void {
+    if (!this.kick) return;
+    const cam = this.scene.cameras?.main;
+    if (!cam) {
+      this.kick = null;
+      return;
+    }
+    const k = this.kick;
+    const e = Phaser.Math.Clamp((now - k.t0) / k.dur, 0, 1);
+    if (e >= 1) {
+      this.kick = null;
+      cam.setZoom(2);
+      return;
+    }
+    const z = 2 + k.delta * Math.sin(Math.min(1, e * 1.7) * Math.PI);
+    cam.setZoom(z);
+  }
+
+  private setBaseZoom(): void {
+    try {
+      const cam = this.scene?.cameras?.main;
+      if (cam) cam.setZoom(2);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  private beginCard(): number {
+    this.cardToken++;
+    for (const obj of this.cardObjects) {
+      try {
+        this.scene.tweens.killTweensOf(obj);
+      } catch {
+        /* ignore */
+      }
+      obj.destroy();
+    }
+    this.cardObjects = [];
+    return this.cardToken;
+  }
+
+  private makeScreenText(str: string, y: number, size: number, color: string, stroke: number): Phaser.GameObjects.Text {
+    return this.scene.add
+      .text(480, y, str, {
+        fontFamily: UI_FONT,
+        fontSize: `${size}px`,
+        fontStyle: 'bold',
+        color,
+        stroke: '#0d0914',
+        strokeThickness: stroke,
+        align: 'center',
+        wordWrap: { width: 860, useAdvancedWrap: true },
+      })
+      .setResolution(2)
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(111)
+      .setScale(0.5);
+  }
+
+  private ensureBars(): void {
+    if (this.barTop && this.barBot) return;
+    if (!this.barTop) {
+      this.barTop = this.scene.add
+        .rectangle(480, VIEW_T - BAR_H / 2 - 4, 500, BAR_H, 0x000000, 1)
+        .setScrollFactor(0)
+        .setDepth(96);
+    }
+    if (!this.barBot) {
+      this.barBot = this.scene.add
+        .rectangle(480, VIEW_B + BAR_H / 2 + 4, 500, BAR_H, 0x000000, 1)
+        .setScrollFactor(0)
+        .setDepth(96);
+    }
+  }
+
+  private ensureEdges(): void {
+    if (this.edgeRects.length > 0) return;
+    const mk = (x: number, y: number, w: number, h: number) =>
+      this.scene.add
+        .rectangle(x, y, w, h, 0xffffff, 1)
+        .setScrollFactor(0)
+        .setDepth(88)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setAlpha(0);
+    this.edgeRects = [
+      mk(480, VIEW_T + 14, 492, 28),
+      mk(480, VIEW_B - 14, 492, 28),
+      mk(VIEW_L + 14, 270, 28, 282),
+      mk(VIEW_R - 14, 270, 28, 282),
+    ];
+  }
+
+  private ensureVignette(): void {
+    if (this.vignetteImg) return;
+    this.vignetteImg = this.scene.add
+      .image(480, 270, FX_TEX.vignette)
+      .setScrollFactor(0)
+      .setDepth(87)
+      .setTint(0xff1e38)
+      .setAlpha(0);
+  }
+
+  private edgePulse(color: number, maxAlpha: number, durationMs: number): void {
+    this.ensureEdges();
+    this.edgeTween?.stop();
+    for (const r of this.edgeRects) {
+      r.setFillStyle(color, 1);
+      r.setAlpha(maxAlpha);
+    }
+    this.edgeTween = this.scene.tweens.add({
+      targets: this.edgeRects,
+      alpha: 0,
+      duration: durationMs,
+      ease: 'Quad.easeOut',
+    });
+  }
+
+  private updateVignette(now: number, dt: number): void {
+    let a = 0;
+    if (this.lowHp) {
+      // double-thump heartbeat
+      const beat = (now / 1000) * 1.15 * Math.PI * 2;
+      const thump =
+        Math.pow(Math.max(0, Math.sin(beat)), 6) + 0.55 * Math.pow(Math.max(0, Math.sin(beat - 0.62)), 6);
+      a = 0.14 + 0.34 * Math.min(1, thump);
+    }
+    if (this.hurtVignette > 0.004) {
+      a = Math.max(a, this.hurtVignette);
+      this.hurtVignette *= Math.exp(-dt / 190);
+    } else if (this.hurtVignette !== 0) {
+      this.hurtVignette = 0;
+    }
+    if (a > 0.002) this.ensureVignette();
+    if (this.vignetteImg) {
+      const target = Math.min(0.95, a);
+      if (Math.abs(this.vignetteImg.alpha - target) > 0.004) this.vignetteImg.setAlpha(target);
+    }
+  }
+
+  private addScorch(x: number, y: number, scale: number): void {
+    const img = this.scene.add
+      .image(x, y, FX_TEX.scorch)
+      .setDepth(8.5)
+      .setScale(Phaser.Math.Clamp(scale, 0.8, 2.4) * 0.9)
+      .setAlpha(0.85);
+    this.scorches.push(img);
+    if (this.scorches.length > 20) {
+      const old = this.scorches.shift();
+      if (old) {
+        this.scene.tweens.killTweensOf(old);
+        old.destroy();
+      }
+    }
+    this.scene.tweens.add({
+      targets: img,
+      alpha: 0,
+      delay: 9000,
+      duration: 3000,
+      ease: 'Quad.easeIn',
+      onComplete: () => {
+        const idx = this.scorches.indexOf(img);
+        if (idx >= 0) this.scorches.splice(idx, 1);
+        img.destroy();
+      },
+    });
+  }
+
+  // ---------------------------------------------------------------
+  // Particle system
+  // ---------------------------------------------------------------
+
+  private acquireImg(tex: string, add: boolean, depth: number): Phaser.GameObjects.Image {
+    let arr = this.pool.get(tex);
+    if (!arr) {
+      arr = [];
+      this.pool.set(tex, arr);
+    }
+    let img = arr.pop();
+    if (!img) img = this.scene.add.image(0, 0, tex);
+    img
+      .setActive(true)
+      .setVisible(true)
+      .clearTint()
+      .setAlpha(1)
+      .setAngle(0)
+      .setScale(1)
+      .setOrigin(0.5)
+      .setDepth(depth);
+    img.setBlendMode(add ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL);
+    return img;
+  }
+
+  private releaseImg(tex: string, img: Phaser.GameObjects.Image): void {
+    if (!img) return;
+    img.setActive(false).setVisible(false);
+    let arr = this.pool.get(tex);
+    if (!arr) {
+      arr = [];
+      this.pool.set(tex, arr);
+    }
+    arr.push(img);
+  }
+
+  private spawnParticle(o: ParticleOpts): Particle | null {
+    if (this.destroyed) return null;
+    if (this.particles.length >= this.maxParticles) return null;
+    const img = this.acquireImg(o.tex, o.add ?? false, o.depth ?? 33);
+    const s0 = o.s0 ?? 1;
+    const ax = o.ax ?? 1;
+    const ay = o.ay ?? 1;
+    img.setPosition(o.x, o.y).setScale(s0 * ax, s0 * ay).setAlpha(o.a0 ?? 1);
+    if (o.tint !== undefined) img.setTint(o.tint);
+    if (o.angle !== undefined) img.setAngle(o.angle);
+    const p: Particle = {
+      img,
+      tex: o.tex,
+      vx: o.vx ?? 0,
+      vy: o.vy ?? 0,
+      gravity: o.gravity ?? 0,
+      drag: o.drag ?? 0,
+      life: o.life,
+      maxLife: Math.max(1, o.life),
+      s0,
+      s1: o.s1 ?? s0,
+      a0: o.a0 ?? 1,
+      a1: o.a1 ?? 0,
+      ax,
+      ay,
+      rotSpeed: o.rotSpeed ?? 0,
+      floorY: o.floorY ?? 0,
+      bounce: o.bounce ?? 0,
+    };
+    this.particles.push(p);
+    return p;
+  }
+
+  private updateParticles(dt: number): void {
+    if (dt <= 0) return;
+    const dtS = dt * 0.001;
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        this.releaseImg(p.tex, p.img);
+        const last = this.particles.pop();
+        if (last && i < this.particles.length) this.particles[i] = last;
+        continue;
+      }
+      if (p.drag > 0) {
+        const f = Math.exp(-p.drag * dtS);
+        p.vx *= f;
+        p.vy *= f;
+      }
+      p.vy += p.gravity * dtS;
+      let x = p.img.x + p.vx * dtS;
+      let y = p.img.y + p.vy * dtS;
+      if (p.floorY > 0 && y >= p.floorY && p.vy > 0) {
+        y = p.floorY;
+        if (p.bounce > 0 && Math.abs(p.vy) > 50) {
+          p.vy = -p.vy * p.bounce;
+          p.vx *= 0.72;
+          if (p.rotSpeed) p.rotSpeed *= 0.7;
+        } else {
+          p.vy = 0;
+          p.vx *= 0.82;
+        }
+      }
+      p.img.x = x;
+      p.img.y = y;
+      if (p.rotSpeed) p.img.angle += p.rotSpeed * dtS;
+      const k = 1 - p.life / p.maxLife;
+      const sc = Phaser.Math.Linear(p.s0, p.s1, k);
+      p.img.setScale(sc * p.ax, sc * p.ay);
+      p.img.setAlpha(Phaser.Math.Clamp(Phaser.Math.Linear(p.a0, p.a1, k), 0, 1));
+    }
+  }
+
+  private updateFollowers(now: number): void {
+    const t = now * 0.004;
+    for (let i = this.followers.length - 1; i >= 0; i--) {
+      const f = this.followers[i];
+      const tgt = f.target as unknown as { active?: boolean; scene?: unknown; x?: number; y?: number };
+      if (!tgt || tgt.active === false || tgt.scene == null || typeof tgt.x !== 'number' || typeof tgt.y !== 'number') {
+        this.releaseImg(FX_TEX.glow, f.img);
+        this.followers.splice(i, 1);
+        continue;
+      }
+      f.img.x = tgt.x;
+      f.img.y = tgt.y;
+      const osc = Math.sin(t + f.phase);
+      const s = (f.radius / 32) * (f.pulse ? 0.92 + 0.12 * osc : 1);
+      f.img.setScale(s);
+      f.img.setAlpha(f.pulse ? 0.46 + 0.16 * osc : 0.5);
+    }
+  }
+
+  // ---------------------------------------------------------------
+  // Ambient / weather
+  // ---------------------------------------------------------------
+
+  private clearAmbient(): void {
+    if (!this.destroyed) {
+      for (const p of this.ambientParts) this.releaseImg(p.tex, p.img);
+    } else {
+      for (const p of this.ambientParts) p.img.destroy();
+    }
+    this.ambientParts = [];
+    for (const f of this.fogBanks) f.img.destroy();
+    this.fogBanks = [];
+    for (const g of this.neonGlows) g.img.destroy();
+    this.neonGlows = [];
+    for (const r of this.godRays) r.img.destroy();
+    this.godRays = [];
+    if (this.alarmRect) {
+      this.alarmRect.destroy();
+      this.alarmRect = null;
+    }
+    if (this.lightningRect) {
+      this.lightningRect.destroy();
+      this.lightningRect = null;
+    }
+    this.ambTimers.clear();
+  }
+
+  private createFog(): void {
+    const count = this.lowFx ? 3 : 6;
     for (let i = 0; i < count; i++) {
-      const p = this.scene.add
-        .image(x, y, FX_TEX.shard)
-        .setDepth(33)
-        .setTint(colors[i % colors.length])
-        .setScale(Phaser.Math.FloatBetween(0.5, 1));
-      this.scene.tweens.add({
-        targets: p,
-        x: x + Phaser.Math.Between(-spread, spread),
-        y: y + Phaser.Math.Between(-spread, Math.round(spread * 0.3)),
-        alpha: 0,
-        angle: Phaser.Math.Between(-180, 180),
-        duration,
-        ease: 'Quad.easeOut',
-        onComplete: () => p.destroy(),
+      const far = i % 2 === 0;
+      const img = this.scene.add
+        .image(Phaser.Math.FloatBetween(250, 710), Phaser.Math.FloatBetween(168, 352), FX_TEX.fog)
+        .setScrollFactor(0)
+        .setDepth(far ? 3 : 44)
+        .setTint(far ? 0xb7d2bd : 0x8fa79a)
+        .setAlpha(far ? 0.5 : 0.24)
+        .setScale(far ? Phaser.Math.FloatBetween(1.5, 2.4) : Phaser.Math.FloatBetween(1.9, 3.0), far ? Phaser.Math.FloatBetween(0.7, 1.0) : Phaser.Math.FloatBetween(0.8, 1.15));
+      this.fogBanks.push({
+        img,
+        speed: (far ? Phaser.Math.FloatBetween(4, 10) : Phaser.Math.FloatBetween(10, 20)) * (i % 3 === 0 ? -1 : 1),
+        baseAlpha: far ? 0.5 : 0.24,
+        phase: Phaser.Math.FloatBetween(0, Math.PI * 2),
       });
     }
   }
+
+  private createNeon(): void {
+    const colors = [0xff2bd6, 0x2be8ff, 0xffe14a, 0xff3b3b, 0x8a4dff, 0x38ff9c];
+    const count = this.lowFx ? 3 : 6;
+    for (let i = 0; i < count; i++) {
+      const img = this.scene.add
+        .image(Phaser.Math.FloatBetween(270, 690), Phaser.Math.FloatBetween(150, 330), FX_TEX.glow)
+        .setScrollFactor(0)
+        .setDepth(3)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setTint(colors[i % colors.length])
+        .setScale(Phaser.Math.FloatBetween(2.8, 5.2))
+        .setAlpha(0.2);
+      this.neonGlows.push({
+        img,
+        phase: Phaser.Math.FloatBetween(0, Math.PI * 2),
+        speed: Phaser.Math.FloatBetween(1.4, 3.2),
+        baseA: Phaser.Math.FloatBetween(0.2, 0.36),
+      });
+    }
+  }
+
+  private createGodRays(): void {
+    const count = this.lowFx ? 2 : 4;
+    for (let i = 0; i < count; i++) {
+      const x = 296 + (i * 368) / Math.max(1, count - 1) + Phaser.Math.Between(-24, 24);
+      const baseScaleX = Phaser.Math.FloatBetween(2.4, 3.6);
+      const scaleY = Phaser.Math.FloatBetween(2.6, 3.2);
+      const img = this.scene.add
+        .image(x, 110, FX_TEX.ray)
+        .setScrollFactor(0)
+        .setDepth(4)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setTint(0xfff0b8)
+        .setOrigin(0.5, 0.5)
+        .setAngle(20 + Phaser.Math.Between(-4, 4))
+        .setScale(baseScaleX, scaleY)
+        .setAlpha(0.24);
+      this.godRays.push({
+        img,
+        phase: Phaser.Math.FloatBetween(0, Math.PI * 2),
+        speed: Phaser.Math.FloatBetween(0.4, 0.8),
+        baseA: Phaser.Math.FloatBetween(0.22, 0.34),
+        baseScaleX,
+        scaleY,
+      });
+    }
+  }
+
+  private spawnAmb(o: AmbientOpts): void {
+    if (this.destroyed) return;
+    if (this.ambientParts.length >= this.ambientLimit) return;
+    const img = this.acquireImg(o.tex, o.add ?? false, o.depth ?? 30);
+    const s0 = o.s0 ?? 1;
+    const sizeX = o.sizeX ?? 1;
+    const sizeY = o.sizeY ?? 1;
+    img.setPosition(o.x, o.y).setScale(s0 * sizeX, s0 * sizeY).setAlpha(o.a0 ?? 0.7);
+    if (o.tint !== undefined) img.setTint(o.tint);
+    if (o.angle !== undefined) img.setAngle(o.angle);
+    this.ambientParts.push({
+      img,
+      tex: o.tex,
+      kind: o.kind,
+      age: 0,
+      life: o.life,
+      vx: o.vx,
+      vy: o.vy,
+      swayAmp: o.swayAmp ?? 0,
+      swayFreq: o.swayFreq ?? 1,
+      phase: o.phase ?? 0,
+      a0: o.a0 ?? 0.7,
+      a1: o.a1 ?? 0,
+      s0,
+      s1: o.s1 ?? s0,
+      pulse: o.pulse ?? 0,
+      rotSpeed: o.rotSpeed ?? 0,
+      groundY: o.groundY ?? 0,
+      splashColor: o.splashColor ?? 0xffffff,
+      sizeX,
+      sizeY,
+    });
+  }
+
+  private emitInterval(kind: AmbientKind): number {
+    switch (kind) {
+      case 'dust':
+        return 110;
+      case 'leaves':
+        return 190;
+      case 'embers':
+        return 85;
+      case 'ash':
+        return 150;
+      case 'rain':
+        return 24;
+      case 'bloodrain':
+        return 28;
+      case 'sparks':
+        return 700;
+      case 'fireflies':
+        return 300;
+      case 'spores':
+        return 130;
+      case 'bubbles':
+        return 150;
+      case 'steam':
+        return 210;
+      case 'fog':
+        return 600;
+      case 'lightning':
+        return 3600;
+      default:
+        return 500;
+    }
+  }
+
+  private emitAmbient(kind: AmbientKind, view: Phaser.Geom.Rectangle, t: number): number | undefined {
+    const lf = this.lowFx;
+    const rnd = (a: number, b: number) => Phaser.Math.FloatBetween(a, b);
+    const vw = view.width;
+    const vh = view.height;
+    switch (kind) {
+      case 'dust': {
+        const x = rnd(view.x, view.x + vw);
+        const y = rnd(view.y + vh * 0.3, view.y + vh);
+        this.spawnAmb({
+          kind,
+          tex: FX_TEX.dot,
+          x,
+          y,
+          vx: rnd(-10, 14),
+          vy: rnd(-8, -1),
+          life: rnd(2400, 4600),
+          s0: rnd(0.5, 0.9),
+          s1: rnd(0.4, 0.7),
+          a0: rnd(0.18, 0.38),
+          a1: 0,
+          swayAmp: rnd(5, 14),
+          swayFreq: rnd(0.8, 1.8),
+          phase: rnd(0, 6),
+          tint: 0xd8d4e8,
+          depth: 29,
+        });
+        return;
+      }
+      case 'leaves': {
+        const tints = [0x5fd12a, 0xa8ff3e, 0xc98a2b, 0xd8c08a, 0x8a6bd1];
+        this.spawnAmb({
+          kind,
+          tex: FX_TEX.leaf,
+          x: rnd(view.x - 30, view.x + vw + 30),
+          y: rnd(view.y - 20, view.y + vh * 0.4),
+          vx: rnd(12, 36),
+          vy: rnd(16, 34),
+          life: rnd(4500, 7500),
+          s0: rnd(1.1, 1.8),
+          s1: 1,
+          a0: 0.85,
+          a1: 0.6,
+          tint: tints[Phaser.Math.Between(0, tints.length - 1)],
+          depth: 30,
+          swayAmp: rnd(20, 44),
+          swayFreq: rnd(0.9, 1.8),
+          phase: rnd(0, 6),
+          rotSpeed: rnd(-120, 120),
+        });
+        return;
+      }
+      case 'embers': {
+        this.spawnAmb({
+          kind,
+          tex: FX_TEX.ember,
+          x: rnd(view.x, view.x + vw),
+          y: rnd(view.y + vh * 0.45, view.y + vh),
+          vx: rnd(-10, 12),
+          vy: rnd(-42, -18),
+          life: rnd(1800, 3600),
+          s0: rnd(1.2, 2.0),
+          s1: 0.5,
+          a0: 0.95,
+          a1: 0,
+          tint: Math.random() < 0.5 ? 0xffbe3b : 0xff5a1e,
+          add: true,
+          depth: 30,
+          swayAmp: rnd(12, 26),
+          swayFreq: rnd(1.2, 2.6),
+          phase: rnd(0, 6),
+          pulse: 0.4,
+        });
+        return;
+      }
+      case 'ash': {
+        this.spawnAmb({
+          kind,
+          tex: FX_TEX.dot,
+          x: rnd(view.x - 20, view.x + vw + 20),
+          y: rnd(view.y - 10, view.y + vh * 0.35),
+          vx: rnd(-8, 14),
+          vy: rnd(10, 24),
+          life: rnd(4200, 7200),
+          s0: rnd(0.6, 1.1),
+          s1: 0.6,
+          a0: rnd(0.35, 0.6),
+          a1: 0.2,
+          tint: Math.random() < 0.5 ? 0x9a94a8 : 0x5a5566,
+          depth: 30,
+          swayAmp: rnd(8, 20),
+          swayFreq: rnd(0.8, 1.8),
+          phase: rnd(0, 6),
+        });
+        return;
+      }
+      case 'rain':
+      case 'bloodrain': {
+        const blood = kind === 'bloodrain';
+        const drops = blood ? (lf ? 1 : 2) : lf ? 1 : 2;
+        for (let i = 0; i < drops; i++) {
+          this.spawnAmb({
+            kind,
+            tex: FX_TEX.drop,
+            x: rnd(view.x - 40, view.x + vw + 70),
+            y: view.y - rnd(4, 40),
+            vx: blood ? rnd(-75, -55) : rnd(-65, -45),
+            vy: blood ? rnd(320, 420) : rnd(300, 400),
+            life: 1800,
+            s0: rnd(0.9, 1.3),
+            s1: 1,
+            a0: blood ? 0.7 : 0.55,
+            a1: blood ? 0.55 : 0.35,
+            tint: blood ? (Math.random() < 0.5 ? 0xff2a3f : 0xc7122a) : 0xb8e0ff,
+            depth: 30,
+            angle: blood ? -8 : -9,
+            groundY: GROUND_Y,
+            splashColor: blood ? 0xff2a3f : 0xcfe8ff,
+          });
+        }
+        return;
+      }
+      case 'lightning': {
+        this.strikeLightning();
+        return Phaser.Math.Between(2800, 5600);
+      }
+      case 'sparks': {
+        const cx = rnd(view.x + 30, view.x + vw - 30);
+        const cy = rnd(view.y + 24, view.y + vh * 0.72);
+        const cols = [0x9ff6ff, 0xfff08a, 0xb86bff, 0xffffff];
+        const col = cols[Phaser.Math.Between(0, cols.length - 1)];
+        const n = lf ? 2 : Phaser.Math.Between(3, 6);
+        for (let i = 0; i < n; i++) {
+          const ang = rnd(0, Math.PI * 2);
+          const spd = rnd(40, 130);
+          this.spawnAmb({
+            kind,
+            tex: FX_TEX.spark,
+            x: cx,
+            y: cy,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            life: rnd(120, 280),
+            s0: 1.2,
+            s1: 0.4,
+            a0: 1,
+            a1: 0,
+            tint: col,
+            add: true,
+            depth: 31,
+            rotSpeed: rnd(-40, 40),
+            angle: ang * 57.2958,
+          });
+        }
+        this.spawnAmb({
+          kind,
+          tex: FX_TEX.glow,
+          x: cx,
+          y: cy,
+          vx: 0,
+          vy: 0,
+          life: 160,
+          s0: 0.18,
+          s1: 0.5,
+          a0: 0.7,
+          a1: 0,
+          tint: col,
+          add: true,
+          depth: 30,
+        });
+        return Phaser.Math.Between(520, 1100) * (lf ? 1.7 : 1);
+      }
+      case 'fireflies': {
+        const x = rnd(view.x + 10, view.x + vw - 10);
+        const y = rnd(view.y + vh * 0.3, view.y + vh - 14);
+        this.spawnAmb({
+          kind,
+          tex: FX_TEX.glow,
+          x,
+          y,
+          vx: rnd(-12, 12),
+          vy: rnd(-8, 8),
+          life: rnd(3600, 6800),
+          s0: rnd(0.16, 0.26),
+          s1: rnd(0.16, 0.26),
+          a0: 0.8,
+          a1: 0.65,
+          tint: Math.random() < 0.6 ? 0xd8ff6b : 0xffe66b,
+          add: true,
+          depth: 30,
+          swayAmp: rnd(14, 30),
+          swayFreq: rnd(0.7, 1.5),
+          phase: rnd(0, 6),
+          pulse: 0.85,
+        });
+        // occasional second firefly for a livelier field
+        if (!lf && Math.random() < 0.35) {
+          this.spawnAmb({
+            kind,
+            tex: FX_TEX.glow,
+            x: rnd(view.x + 10, view.x + vw - 10),
+            y: rnd(view.y + vh * 0.35, view.y + vh - 14),
+            vx: rnd(-10, 10),
+            vy: rnd(-6, 6),
+            life: rnd(3000, 5600),
+            s0: rnd(0.12, 0.2),
+            s1: rnd(0.12, 0.2),
+            a0: 0.75,
+            a1: 0.6,
+            tint: Math.random() < 0.5 ? 0xd8ff6b : 0xffd86b,
+            add: true,
+            depth: 30,
+            swayAmp: rnd(12, 26),
+            swayFreq: rnd(0.8, 1.6),
+            phase: rnd(0, 6),
+            pulse: 0.85,
+          });
+        }
+        return;
+      }
+      case 'spores': {
+        const tints = [0x8a6bd1, 0xb59be8, 0xd8c08a, 0xf2e6c4, 0xb5e36c];
+        this.spawnAmb({
+          kind,
+          tex: FX_TEX.spore,
+          x: rnd(view.x, view.x + vw),
+          y: rnd(view.y + vh * 0.25, view.y + vh),
+          vx: rnd(-10, 12),
+          vy: rnd(-16, -4),
+          life: rnd(4500, 8000),
+          s0: rnd(1.2, 2.2),
+          s1: 1,
+          a0: rnd(0.5, 0.85),
+          a1: 0.35,
+          tint: tints[Phaser.Math.Between(0, tints.length - 1)],
+          add: true,
+          depth: 30,
+          swayAmp: rnd(8, 20),
+          swayFreq: rnd(0.6, 1.4),
+          phase: rnd(0, 6),
+          pulse: 0.4,
+        });
+        return;
+      }
+      case 'fog':
+        // persistent fog banks handle it; add a subtle wisp occasionally
+        this.spawnAmb({
+          kind,
+          tex: FX_TEX.smoke,
+          x: rnd(view.x, view.x + vw),
+          y: rnd(view.y + vh * 0.5, view.y + vh),
+          vx: rnd(-10, 14),
+          vy: rnd(-4, 2),
+          life: rnd(2600, 4200),
+          s0: rnd(1.4, 2.0),
+          s1: rnd(2.2, 3.0),
+          a0: 0.16,
+          a1: 0,
+          tint: 0xb7d2bd,
+          depth: 43,
+          swayAmp: rnd(4, 10),
+          swayFreq: rnd(0.5, 1.0),
+          phase: rnd(0, 6),
+        });
+        return;
+      case 'bubbles': {
+        this.spawnAmb({
+          kind,
+          tex: FX_TEX.bubble,
+          x: rnd(view.x + 6, view.x + vw - 6),
+          y: view.y + vh - 6,
+          vx: rnd(-5, 5),
+          vy: rnd(-52, -28),
+          life: rnd(3800, 6200),
+          s0: rnd(0.8, 1.5),
+          s1: rnd(0.9, 1.6),
+          a0: 0.75,
+          a1: 0.5,
+          tint: Math.random() < 0.5 ? 0xa8ff3e : 0x7fe0ff,
+          add: true,
+          depth: 30,
+          swayAmp: rnd(10, 22),
+          swayFreq: rnd(1.5, 2.8),
+          phase: rnd(0, 6),
+          pulse: 0.3,
+        });
+        return;
+      }
+      case 'steam': {
+        this.spawnAmb({
+          kind,
+          tex: FX_TEX.smoke,
+          x: rnd(view.x + 10, view.x + vw - 10),
+          y: GROUND_Y - rnd(2, 10),
+          vx: rnd(-8, 8),
+          vy: rnd(-52, -24),
+          life: rnd(1100, 2100),
+          s0: rnd(0.5, 0.8),
+          s1: rnd(1.4, 2.2),
+          a0: 0.45,
+          a1: 0,
+          tint: 0xe6eef5,
+          depth: 29,
+          swayAmp: rnd(4, 12),
+          swayFreq: rnd(1.0, 2.0),
+          phase: rnd(0, 6),
+        });
+        return;
+      }
+      default:
+        return;
+    }
+  }
+
+  private spawnSplash(x: number, y: number, color: number): void {
+    this.spawnParticle({
+      tex: FX_TEX.dot,
+      x: x + Phaser.Math.FloatBetween(-2, 2),
+      y: y - 1,
+      vx: Phaser.Math.FloatBetween(-16, 16),
+      vy: Phaser.Math.FloatBetween(-38, -16),
+      life: 190,
+      gravity: 260,
+      s0: 0.9,
+      s1: 0.25,
+      a0: 0.65,
+      a1: 0,
+      tint: color,
+      depth: 31,
+    });
+  }
+
+  private strikeLightning(): void {
+    if (this.destroyed) return;
+    if (!this.lightningRect) {
+      this.lightningRect = this.scene.add
+        .rectangle(480, 270, 492, 282, 0xdff0ff, 1)
+        .setScrollFactor(0)
+        .setDepth(91)
+        .setAlpha(0);
+    }
+    const rect = this.lightningRect;
+    rect.setAlpha(0.55);
+    this.scene.tweens.add({ targets: rect, alpha: 0, duration: 260, ease: 'Quad.easeOut' });
+    this.schedule(90, () => {
+      if (this.destroyed || !this.lightningRect || !this.lightningRect.active) return;
+      this.lightningRect.setAlpha(0.32);
+      this.scene.tweens.add({ targets: this.lightningRect, alpha: 0, duration: 220, ease: 'Quad.easeOut' });
+    });
+    const view = this.scene.cameras.main.worldView;
+    const vx0 = view && view.width > 0 ? view.x : 0;
+    const vw = view && view.width > 0 ? view.width : 480;
+    const vy0 = view && view.height > 0 ? view.y : 0;
+    const bx = Phaser.Math.Clamp(
+      Phaser.Math.Between(Math.round(vx0 + 60), Math.round(vx0 + vw - 60)),
+      60,
+      Math.max(61, this.worldW - 60),
+    );
+    const topY = Math.min(vy0 - 20, 60);
+    const bolt = this.scene.add
+      .image(bx, topY, FX_TEX.bolt)
+      .setOrigin(0.5, 0)
+      .setDepth(6)
+      .setTint(0xdff0ff)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setAlpha(0.95);
+    const scaleY = Math.max(1.6, (GROUND_Y - topY) / 96);
+    bolt.setScale(Phaser.Math.FloatBetween(1.3, 2.0), scaleY);
+    this.scene.tweens.add({
+      targets: bolt,
+      alpha: 0,
+      duration: 190,
+      ease: 'Quad.easeIn',
+      onComplete: () => bolt.destroy(),
+    });
+    this.glow(bx, GROUND_Y, 46, 0xbfe4ff, 280);
+    SoundEngine.playThunder();
+  }
+
+  private updateAmbient(dt: number, now: number): void {
+    if (this.ambientKinds.length === 0) return;
+    const cam = this.scene.cameras.main;
+    const view = cam.worldView;
+    if (!view || view.width <= 0) return;
+    const t = now / 1000;
+    const lf = this.lowFx;
+
+    // emit new ambient particles
+    for (const kind of this.ambientKinds) {
+      if (kind === 'neon' || kind === 'godrays' || kind === 'alarm') continue;
+      let timer = (this.ambTimers.get(kind) ?? 0) - dt;
+      if (timer <= 0) {
+        const next = this.emitAmbient(kind, view, t);
+        timer = next && next > 0 ? next : this.emitInterval(kind) * (lf ? 1.7 : 1);
+        if (timer <= 0) timer = 100;
+      }
+      this.ambTimers.set(kind, timer);
+    }
+
+    // simulate ambient particles
+    const margin = 80;
+    for (let i = this.ambientParts.length - 1; i >= 0; i--) {
+      const p = this.ambientParts[i];
+      p.age += dt;
+      let dead = p.age >= p.life;
+      if (!dead) {
+        const sway = Math.sin(p.age * 0.001 * p.swayFreq + p.phase) * p.swayAmp;
+        const x = p.img.x + (p.vx + sway) * dt * 0.001;
+        const y = p.img.y + p.vy * dt * 0.001;
+        p.img.x = x;
+        p.img.y = y;
+        if (p.rotSpeed) p.img.angle += p.rotSpeed * dt * 0.001;
+        if (p.groundY > 0 && y >= p.groundY) {
+          this.spawnSplash(x, p.groundY, p.splashColor);
+          dead = true;
+        } else if (
+          x < view.x - margin ||
+          x > view.x + view.width + margin ||
+          y > view.y + view.height + margin + 30 ||
+          y < view.y - margin - 40
+        ) {
+          dead = true;
+        } else {
+          const k = p.age / p.life;
+          const env = Math.min(1, k / 0.08) * Math.min(1, (1 - k) / 0.2);
+          let a = Phaser.Math.Linear(p.a0, p.a1, k) * env;
+          if (p.pulse > 0) {
+            a *= 1 - p.pulse + p.pulse * (0.55 + 0.45 * Math.sin(p.age * 0.005 + p.phase));
+          }
+          p.img.setAlpha(Phaser.Math.Clamp(a, 0, 1));
+          const sc = Phaser.Math.Linear(p.s0, p.s1, k);
+          p.img.setScale(sc * p.sizeX, sc * p.sizeY);
+        }
+      }
+      if (dead) {
+        this.releaseImg(p.tex, p.img);
+        const last = this.ambientParts.pop();
+        if (last && i < this.ambientParts.length) this.ambientParts[i] = last;
+      }
+    }
+
+    // fog banks drift
+    if (this.fogBanks.length > 0) {
+      for (const f of this.fogBanks) {
+        f.img.x += f.speed * dt * 0.001;
+        if (f.img.x > 860) f.img.x = 100;
+        if (f.img.x < 100) f.img.x = 860;
+        f.img.setAlpha(f.baseAlpha * (0.8 + 0.2 * Math.sin(t * 0.5 + f.phase)));
+      }
+    }
+
+    // neon glows pulse
+    if (this.neonGlows.length > 0) {
+      for (const g of this.neonGlows) {
+        g.img.setAlpha(g.baseA * (0.55 + 0.45 * Math.sin(t * g.speed + g.phase)));
+      }
+    }
+
+    // god rays pulse
+    if (this.godRays.length > 0) {
+      for (const r of this.godRays) {
+        const k = 0.55 + 0.45 * Math.sin(t * r.speed + r.phase);
+        r.img.setAlpha(r.baseA * k);
+        r.img.setScale(r.baseScaleX * (0.9 + 0.1 * k), r.scaleY);
+      }
+    }
+
+    // alarm red pulse + occasional klaxon
+    if (this.alarmRect) {
+      const period = 1.7;
+      const ph = (t % period) / period;
+      const a = ph < 0.38 ? Math.sin((ph / 0.38) * Math.PI) * 0.26 : 0;
+      this.alarmRect.setAlpha(a);
+      this.alarmSoundTimer -= dt;
+      if (this.alarmSoundTimer <= 0) {
+        this.alarmSoundTimer = Phaser.Math.Between(6500, 11000);
+        SoundEngine.playAlarm();
+      }
+    }
+  }
+}
+
+function randSign(): number {
+  return Math.random() < 0.5 ? -1 : 1;
 }

@@ -74,4 +74,85 @@ export const PAL = {
   awningWhite: '#e8dcc8',
   waterBlue: '#48b8f5',
   waterLight: '#a6e4ff',
+
+  // ================= WORLD 2 — THE VITABEAN PLANTATION =================
+  // Toxic greens
+  toxBright: '#d4ff5e',
+  toxic: '#a8ff3e',
+  toxMid: '#6fd62a',
+  toxDark: '#3a7d24',
+  toxDeep: '#1d4a22',
+
+  // Deep jungle teals
+  jungleNight: '#0a1a20',
+  jungleDeep: '#10272c',
+  jungleTeal: '#184442',
+  jungleMid: '#28685a',
+  jungleLight: '#4a9c76',
+  leafBright: '#7fd66b',
+  leafDark: '#2f6b3a',
+
+  // Coffee browns
+  beanDark: '#2a1408',
+  bean: '#4a2512',
+  beanMid: '#7a3f1d',
+  beanLight: '#b06a33',
+  beanRoast: '#e0943f',
+
+  // Spore purples
+  sporeDark: '#34174e',
+  spore: '#7b2fbf',
+  sporeBright: '#c067f5',
+  sporeGlow: '#f0b8ff',
+  sporePale: '#d9c2e8',
+
+  // VitaBean corporate white / teal
+  vbWhite: '#eef7f2',
+  vbMint: '#bfe6d8',
+  vbTeal: '#12b5a6',
+  vbTealDark: '#0b6e6a',
+  vbTealBright: '#5ff5e0',
+  vbNavy: '#0f2a3a',
+
+  // Hazard yellow / black
+  hazardY: '#ffd21e',
+  hazardYBright: '#fff27a',
+  hazardInk: '#171310',
+
+  // Molten roaster / acid
+  molten: '#ff6a1a',
+  moltenBright: '#ffd23b',
+  moltenDark: '#8a2410',
+  acidBright: '#d8ff6a',
+  acidMid: '#8cf02a',
+  acidDark: '#3f8a1e',
+
+  // Secret lab
+  labWall: '#1a2f3c',
+  labWallDark: '#0e1c26',
+  labPanel: '#24495a',
+  labLight: '#3f7f8c',
+  labCyan: '#2ce0ff',
+  labRed: '#ff2a3c',
+  labGlass: '#7ff3e0',
+
+  // Flesh / mutant tissue
+  flesh: '#c96b8a',
+  fleshDark: '#7a3352',
+  fleshLight: '#f0a3b8',
+
+  // Characters: Kross & Rosa
+  krossHair: '#e8e6f0',
+  krossHairShade: '#a9a6bd',
+  krossSuit: '#14202a',
+  krossSuitLight: '#263f50',
+  krossGreen: '#7dff4a',
+  krossLip: '#b01840',
+  rosaSkin: '#c98a5a',
+  rosaSkinShade: '#9c6440',
+  rosaHair: '#2b1a14',
+  rosaBandana: '#e84a2f',
+  rosaBandanaDark: '#a32e1e',
+  rosaApron: '#3b6b4a',
+  rosaHeadset: '#2c3540',
 } as const;

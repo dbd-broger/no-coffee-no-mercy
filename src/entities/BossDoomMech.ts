@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { SoundEngine } from '../audio/SoundEngine';
 import { SaveManager } from '../systems/SaveManager';
 import { InputManager } from '../systems/InputManager';
+import { Fx, FX_TEX } from '../fx/Fx';
 
 type MechState =
   | 'waiting'
@@ -45,6 +46,8 @@ export class BossDoomMech extends Phaser.Physics.Arcade.Sprite {
   private hoverTargetX = 240;
   private bombCooldown = 0;
   private trailTimer = 0;
+  private laserGlow: Phaser.GameObjects.Image | null = null;
+  private dmgFxTimer = 0;
 
   constructor(
     scene: Phaser.Scene,
@@ -123,6 +126,13 @@ export class BossDoomMech extends Phaser.Physics.Arcade.Sprite {
         onComplete: () => sp.destroy(),
       });
     }
+    if (this.scene) {
+      const fx = Fx.of(this.scene);
+      fx.sparkle(this.x + Phaser.Math.Between(-12, 12), this.y - 6, this.phase === 3 ? 0xff1e38 : 0xffbe3b, 5);
+      if (this.phase === 3) {
+        fx.smokePuff(this.x + Phaser.Math.Between(-18, 18), this.y - 12, 0x3a3440, 2, 0.9);
+      }
+    }
 
     // Phase Transitions: 66% -> Phase 2 (Jet Hover & Death Laser), 33% -> Phase 3 (Skull Core Overdrive!)
     if (this.phase === 1 && this.hp <= this.maxHp * 0.66 && this.hp > 0) {
@@ -179,6 +189,7 @@ export class BossDoomMech extends Phaser.Physics.Arcade.Sprite {
     });
 
     // Blow off armor plates in an explosion ring!
+    const fx = this.scene ? Fx.of(this.scene) : null;
     for (let i = 0; i < 3; i++) {
       const ex = this.scene.add.sprite(
         this.x + (i - 1) * 24,
@@ -189,6 +200,14 @@ export class BossDoomMech extends Phaser.Physics.Arcade.Sprite {
       ex.setDepth(34);
       ex.play('explosion');
       ex.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => ex.destroy());
+      if (fx) {
+        fx.explosion(this.x + (i - 1) * 26, this.y + Phaser.Math.Between(-12, 8), 0.95, nextPhase === 3 ? 'fire' : 'plasma');
+      }
+    }
+    if (fx) {
+      fx.slowMo(0.4, 360);
+      fx.cameraKick(0.05, 240);
+      fx.flash(nextPhase === 3 ? 0xff1e38 : 0xffbe3b, 0.22, 200);
     }
 
     this.play(nextPhase === 3 ? 'mech-core' : 'mech-hover', true);
@@ -213,15 +232,23 @@ export class BossDoomMech extends Phaser.Physics.Arcade.Sprite {
     this.play('mech-defeat', true);
     this.scene.cameras.main.shake(900, 0.02);
     InputManager.rumble(500, 1, 0.8);
+    if (this.scene) {
+      const fx = Fx.of(this.scene);
+      fx.flash(0xffffff, 0.4, 200);
+      fx.shockRing(this.x, this.y, 90, 0xffbe3b, 600);
+    }
+    const fxOut = this.scene ? Fx.of(this.scene) : null;
 
     // Massive 9-stage chain detonation with flying steel, skulls & fire!
     for (let i = 0; i < 9; i++) {
       this.scene.time.delayedCall(i * 200, () => {
-        if (!this.scene || !this.active) return;
+        if (!this.scene || !this.active || !fxOut) return;
         SoundEngine.playExplosion(i === 8 || i % 3 === 0);
+        const ox = Phaser.Math.Between(-42, 42);
+        const oy = Phaser.Math.Between(-28, 22);
         const ex = this.scene.add.sprite(
-          this.x + Phaser.Math.Between(-42, 42),
-          this.y + Phaser.Math.Between(-28, 22),
+          this.x + ox,
+          this.y + oy,
           'explosion',
           0,
         );
@@ -229,6 +256,13 @@ export class BossDoomMech extends Phaser.Physics.Arcade.Sprite {
         ex.setDepth(35);
         ex.play('explosion');
         ex.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => ex.destroy());
+        fxOut.explosion(
+          this.x + ox,
+          this.y + oy,
+          i === 8 ? 2.2 : 1.15 + (i % 3) * 0.2,
+          i % 3 === 0 ? 'plasma' : 'fire',
+        );
+        if (i === 8) fxOut.shockRing(this.x, this.y, 120, 0xffffff, 700);
 
         const colors = [0xff1e38, 0xffbe3b, 0xf7631b, 0xf2e8d5, 0x93a6b8];
         for (let k = 0; k < 10; k++) {
@@ -292,6 +326,10 @@ export class BossDoomMech extends Phaser.Physics.Arcade.Sprite {
       this.laserCore.destroy();
       this.laserCore = null;
     }
+    if (this.laserGlow) {
+      this.laserGlow.destroy();
+      this.laserGlow = null;
+    }
   }
 
   public destroy(fromScene?: boolean): void {
@@ -308,6 +346,25 @@ export class BossDoomMech extends Phaser.Physics.Arcade.Sprite {
 
     if (this.warnIcon) {
       this.warnIcon.setPosition(this.x, this.y - 46);
+    }
+
+    // Phase 3 Overdrive: damaged mech constantly trails sparks and smoke!
+    if (this.phase === 3 && this.scene) {
+      this.dmgFxTimer -= delta;
+      if (this.dmgFxTimer <= 0) {
+        this.dmgFxTimer = Phaser.Math.Between(120, 230);
+        const fx = Fx.of(this.scene);
+        if (Math.random() < 0.55) {
+          fx.smokePuff(this.x + Phaser.Math.Between(-28, 28), this.y + Phaser.Math.Between(-22, 12), 0x3a3440, 1, 0.8);
+        } else {
+          fx.sparkle(
+            this.x + Phaser.Math.Between(-30, 30),
+            this.y + Phaser.Math.Between(-20, 14),
+            Math.random() < 0.5 ? 0xffbe3b : 0xff1e38,
+            3,
+          );
+        }
+      }
     }
 
     if (this.state === 'phase_transition') {
@@ -454,6 +511,12 @@ export class BossDoomMech extends Phaser.Physics.Arcade.Sprite {
       if (this.laserBeam) {
         this.laserBeam.setAlpha(Math.floor(this.stateTimer / 55) % 2 === 0 ? 0.75 : 0.25);
       }
+      if (this.laserGlow) {
+        const charge = 1 - Math.max(0, this.stateTimer) / 760;
+        this.laserGlow.setPosition(this.x, this.laserTargetY);
+        this.laserGlow.setScale(0.35 + charge * 0.85);
+        this.laserGlow.setAlpha(0.35 + 0.35 * Math.abs(Math.sin(this.stateTimer * 0.022)) + charge * 0.2);
+      }
 
       if (this.stateTimer <= 0) {
         this.fireDeathLaser();
@@ -468,6 +531,12 @@ export class BossDoomMech extends Phaser.Physics.Arcade.Sprite {
         const pulse = 1 + Math.sin(this.stateTimer * 0.04) * 0.2;
         this.laserBeam.setScale(1, pulse);
         this.onLaserHitCheck(this.laserTargetY, 10);
+      }
+      if (this.laserGlow) {
+        const pulse = 1 + Math.sin(this.stateTimer * 0.04) * 0.2;
+        this.laserGlow.setPosition(this.x, this.laserTargetY);
+        this.laserGlow.setScale(1.5 * pulse);
+        this.laserGlow.setAlpha(0.75 + 0.2 * Math.sin(this.stateTimer * 0.05));
       }
 
       if (this.stateTimer <= 0) {
@@ -656,6 +725,14 @@ export class BossDoomMech extends Phaser.Physics.Arcade.Sprite {
     this.laserBeam = this.scene.add
       .rectangle(midX, this.laserTargetY, width, 4, 0xff1e38, 0.65)
       .setDepth(24);
+    this.laserGlow = this.scene.add
+      .image(this.x, this.laserTargetY, FX_TEX.glow)
+      .setDepth(26)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setTint(0xff1e38)
+      .setScale(0.35)
+      .setAlpha(0.45);
+    if (this.scene) Fx.of(this.scene).sparkle(this.x, this.laserTargetY, 0xff1e38, 6);
   }
 
   private fireDeathLaser(): void {
@@ -666,6 +743,10 @@ export class BossDoomMech extends Phaser.Physics.Arcade.Sprite {
     SoundEngine.playBossLaser();
     InputManager.rumble(260, 0.75, 0.5);
     this.scene.cameras.main.shake(300, 0.012);
+    const fx = Fx.of(this.scene);
+    fx.flash(0xff1e38, 0.22, 180);
+    fx.cameraKick(0.05, 220);
+    fx.shockRing(this.x, this.laserTargetY, 70, 0xff1e38, 420);
 
     const midX = (this.arenaLeftPx + this.arenaRightPx) / 2;
     const width = this.arenaRightPx - this.arenaLeftPx;
@@ -675,6 +756,13 @@ export class BossDoomMech extends Phaser.Physics.Arcade.Sprite {
     this.laserCore = this.scene.add
       .rectangle(midX, this.laserTargetY, width, 8, 0xfff7e8, 0.96)
       .setDepth(25);
+    this.laserGlow = this.scene.add
+      .image(this.x, this.laserTargetY, FX_TEX.glow)
+      .setDepth(26)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setTint(0xff5a6e)
+      .setScale(1.5)
+      .setAlpha(0.85);
   }
 
   private startStomp(): void {
@@ -693,6 +781,12 @@ export class BossDoomMech extends Phaser.Physics.Arcade.Sprite {
     SoundEngine.playShockwave();
     InputManager.rumble(180, 0.65, 0.4);
     this.scene.cameras.main.shake(220, 0.013);
+    const fx = Fx.of(this.scene);
+    fx.shockRing(this.x, 218, 74, 0xffbe3b, 480);
+    fx.shockRing(this.x, 218, 46, 0xffffff, 320);
+    fx.landDust(this.x, 222, 1.5);
+    fx.sparkle(this.x, 214, 0xffbe3b, 8);
+    fx.cameraKick(0.045, 190);
     [-1, 1].forEach((dir) => {
       const wave = this.enemyBullets.create(
         this.x + dir * 28,

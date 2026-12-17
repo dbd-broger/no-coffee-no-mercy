@@ -4,7 +4,7 @@ import { SaveManager } from '../systems/SaveManager';
 import { SoundEngine } from '../audio/SoundEngine';
 import { WeaponType } from '../entities/Player';
 import { isFullscreen, toggleFullscreen } from '../systems/Fullscreen';
-import { LEVELS, isWorldFinalLevel } from '../data/levels';
+import { MAX_LEVEL, isWorldFinalLevel, levelNumberInWorld, worldOfLevel } from '../data/levels';
 
 const UI_FONT = '"Trebuchet MS", "Segoe UI", system-ui, sans-serif';
 const MONO_FONT = '"JetBrains Mono", "Fira Code", "Courier New", monospace';
@@ -455,6 +455,7 @@ export class HudScene extends Phaser.Scene {
         snap.bossPhase === 3 ? 0xff1e38 : snap.bossPhase === 2 ? 0xf7631b : 0xcc182b,
       );
       this.bossNameText.setText(snap.bossLabel);
+      this.bossNameText.setFontSize(snap.bossLabel.length > 34 ? 11 : 13);
     }
   }
 
@@ -476,46 +477,96 @@ export class HudScene extends Phaser.Scene {
     const t = SaveManager.t();
     const c = this.add.container(0, 0).setDepth(80);
 
+    const world = worldOfLevel(payload.levelId);
+    const numInWorld = levelNumberInWorld(payload.levelId);
+    const lvlTag = world === 2 ? `${t.levelShort} 2-${numInWorld}` : `${t.levelShort} ${numInWorld}`;
+    const isGameComplete = payload.isBoss && payload.levelId === 12;
+    const isWorld1Final = payload.isBoss && payload.levelId === 6;
+
+    const cardH = isGameComplete ? 392 : 368;
     const dim = this.add.rectangle(W / 2, H / 2, W, H, 0x0d0914, 0.84).setInteractive();
     const card = this.add
-      .rectangle(W / 2, H / 2, 650, 368, 0x160e1f, 1)
-      .setStrokeStyle(3, payload.isBoss ? 0xff1e38 : 0xffbe3b);
+      .rectangle(W / 2, H / 2, 650, cardH, isGameComplete ? 0x0b1c15 : 0x160e1f, 1)
+      .setStrokeStyle(3, isGameComplete ? 0xa8ff3e : payload.isBoss ? 0xff1e38 : world === 2 ? 0xa8ff3e : 0xffbe3b);
 
-    const heading = payload.isBoss
-      ? t.bossCleared
-      : `${t.levelShort} ${payload.levelId} — ${t.levelCleared}`;
+    const headingText = isGameComplete
+      ? t.gameCompleteTitle
+      : payload.isBoss
+        ? `${lvlTag}: ${t.bossCleared}`
+        : `${lvlTag} — ${t.levelCleared}`;
+    const headingSize = isGameComplete ? 26 : headingText.length > 30 ? 24 : headingText.length > 24 ? 28 : 34;
     const title = this.add
-      .text(W / 2, 130, heading, {
+      .text(W / 2, isGameComplete ? 114 : 130, headingText, {
         fontFamily: UI_FONT,
-        fontSize: '34px',
+        fontSize: `${headingSize}px`,
         fontStyle: 'bold',
-        color: payload.isBoss ? '#ffbe3b' : '#a8ff3e',
+        color: isGameComplete ? '#a8ff3e' : payload.isBoss ? '#ffbe3b' : '#a8ff3e',
         stroke: '#0d0914',
         strokeThickness: 7,
+        align: 'center',
       })
       .setResolution(2)
       .setOrigin(0.5);
+    // Shrink long headings (e.g. German) so they stay on one line inside the card
+    let titleSize = headingSize;
+    while (title.width > 600 && titleSize > 16) {
+      titleSize -= 1;
+      title.setFontSize(titleSize);
+    }
 
-    const subText = payload.isBoss
-      ? t.bossClearedSub
-      : payload.unlockedNew
-        ? t.unlockedNext
-        : t.savedToBrowser;
-    const sub = this.add
-      .text(W / 2, 176, subText, {
-        fontFamily: UI_FONT,
-        fontSize: '18px',
-        fontStyle: 'bold',
-        color: '#ffbe3b',
-      })
-      .setResolution(2)
-      .setOrigin(0.5);
+    c.add([dim, card, title]);
+
+    if (isGameComplete) {
+      const sub = this.add
+        .text(W / 2, 160, t.gameCompleteSub, {
+          fontFamily: UI_FONT,
+          fontSize: '15px',
+          fontStyle: 'bold',
+          color: '#fff7e8',
+          align: 'center',
+          wordWrap: { width: 580 },
+        })
+        .setResolution(2)
+        .setOrigin(0.5);
+      const sub2 = this.add
+        .text(W / 2, 208, t.boss2ClearedSub, {
+          fontFamily: UI_FONT,
+          fontSize: '13px',
+          fontStyle: 'bold',
+          color: '#a8ff3e',
+          align: 'center',
+          wordWrap: { width: 580 },
+        })
+        .setResolution(2)
+        .setOrigin(0.5);
+      c.add([sub, sub2]);
+    } else {
+      const subText = isWorld1Final
+        ? t.world2Unlocked
+        : payload.isBoss
+          ? t.bossClearedSub
+          : payload.unlockedNew
+            ? t.unlockedNext
+            : t.savedToBrowser;
+      const sub = this.add
+        .text(W / 2, 176, subText, {
+          fontFamily: UI_FONT,
+          fontSize: isWorld1Final ? '17px' : '18px',
+          fontStyle: 'bold',
+          color: isWorld1Final ? '#a8ff3e' : '#ffbe3b',
+          align: 'center',
+          wordWrap: { width: 590 },
+        })
+        .setResolution(2)
+        .setOrigin(0.5);
+      c.add(sub);
+    }
 
     const secs = (payload.elapsedMs / 1000).toFixed(1);
     const stats = this.add
       .text(
         W / 2,
-        250,
+        isGameComplete ? 272 : 250,
         `${t.timeLabel}: ${secs}s   •   ${t.splats}: ${payload.splats}\n${t.maxComboLabel}: ${payload.maxCombo}x   •   ${t.deathsLabel}: ${payload.deaths}\n${t.savedToBrowser}`,
         {
           fontFamily: MONO_FONT,
@@ -528,16 +579,16 @@ export class HudScene extends Phaser.Scene {
       .setResolution(2)
       .setOrigin(0.5);
 
-    c.add([dim, card, title, sub, stats]);
+    c.add(stats);
 
-    const hasNext = payload.levelId < LEVELS.length;
+    const btnY = isGameComplete ? 402 : 374;
     const makeEndBtn = (x: number, w: number, text: string, color: number, cb: () => void) => {
       const b = this.add
-        .rectangle(x, 374, w, 48, color, 1)
+        .rectangle(x, btnY, w, 48, color, 1)
         .setStrokeStyle(3, 0xffbe3b)
         .setInteractive({ useHandCursor: true });
       const lbl = this.add
-        .text(x, 374, text, {
+        .text(x, btnY, text, {
           fontFamily: UI_FONT,
           fontSize: '17px',
           fontStyle: 'bold',
@@ -552,46 +603,17 @@ export class HudScene extends Phaser.Scene {
       c.add([b, lbl]);
     };
 
-    if (hasNext) {
-      // Primary button goes to World Map so you see the Super Mario road unlock animation!
-      makeEndBtn(W / 2 - 180, 210, t.backToMap, 0xcc182b, () => {
-        c.destroy();
-        this.clearModal = null;
-        this.scene.stop('GameScene');
-        this.scene.stop('HudScene');
-        this.scene.start('TitleScene');
-      });
-      makeEndBtn(W / 2 + 40, 195, t.nextLevel, 0x2d5e34, () => {
-        c.destroy();
-        this.clearModal = null;
-        this.scene.stop('GameScene');
-        this.scene.stop('HudScene');
-        const nextId = payload.levelId + 1;
-        if (isWorldFinalLevel(nextId)) {
-          this.scene.start('CutsceneScene', {
-            mode: nextId === 12 ? 'w2preboss' : 'preboss',
-            nextScene: 'GameScene',
-            nextData: { level: nextId, checkpoint: 0 },
-          });
-        } else {
-          this.scene.start('GameScene', { level: nextId, checkpoint: 0 });
-        }
-      });
-      makeEndBtn(W / 2 + 225, 145, t.replayLevel, 0x36304a, () => {
-        c.destroy();
-        this.clearModal = null;
-        this.scene.stop('GameScene');
-        this.scene.stop('HudScene');
-        this.scene.start('GameScene', { level: payload.levelId, checkpoint: 0 });
-      });
-    } else {
-      makeEndBtn(W / 2 - 134, 236, t.backToMap, 0xcc182b, () => {
-        c.destroy();
-        this.clearModal = null;
-        this.scene.stop('GameScene');
-        this.scene.stop('HudScene');
-        this.scene.start('TitleScene');
-      });
+    const gotoTitle = () => {
+      c.destroy();
+      this.clearModal = null;
+      this.scene.stop('GameScene');
+      this.scene.stop('HudScene');
+      this.scene.start('TitleScene');
+    };
+
+    if (isGameComplete) {
+      // GAME COMPLETE presentation after the VitaBean Hydra
+      makeEndBtn(W / 2 - 134, 236, t.backToMap, 0xcc182b, gotoTitle);
       makeEndBtn(W / 2 + 134, 236, t.replayLevel, 0x36304a, () => {
         c.destroy();
         this.clearModal = null;
@@ -599,6 +621,54 @@ export class HudScene extends Phaser.Scene {
         this.scene.stop('HudScene');
         this.scene.start('GameScene', { level: payload.levelId, checkpoint: 0 });
       });
+    } else if (isWorld1Final) {
+      // World 1 cleared: send the player back to the map, where World 2 gets revealed
+      makeEndBtn(W / 2 - 118, 224, t.nextWorld, 0x1a7a4d, gotoTitle);
+      makeEndBtn(W / 2 + 128, 180, t.replayLevel, 0x36304a, () => {
+        c.destroy();
+        this.clearModal = null;
+        this.scene.stop('GameScene');
+        this.scene.stop('HudScene');
+        this.scene.start('GameScene', { level: payload.levelId, checkpoint: 0 });
+      });
+    } else {
+      const hasNext = payload.levelId < MAX_LEVEL;
+      if (hasNext) {
+        // Primary button goes to World Map so you see the Super Mario road unlock animation!
+        makeEndBtn(W / 2 - 180, 210, t.backToMap, 0xcc182b, gotoTitle);
+        makeEndBtn(W / 2 + 40, 195, t.nextLevel, 0x2d5e34, () => {
+          c.destroy();
+          this.clearModal = null;
+          this.scene.stop('GameScene');
+          this.scene.stop('HudScene');
+          const nextId = payload.levelId + 1;
+          if (isWorldFinalLevel(nextId)) {
+            this.scene.start('CutsceneScene', {
+              mode: nextId === 12 ? 'w2preboss' : 'preboss',
+              nextScene: 'GameScene',
+              nextData: { level: nextId, checkpoint: 0 },
+            });
+          } else {
+            this.scene.start('GameScene', { level: nextId, checkpoint: 0 });
+          }
+        });
+        makeEndBtn(W / 2 + 225, 145, t.replayLevel, 0x36304a, () => {
+          c.destroy();
+          this.clearModal = null;
+          this.scene.stop('GameScene');
+          this.scene.stop('HudScene');
+          this.scene.start('GameScene', { level: payload.levelId, checkpoint: 0 });
+        });
+      } else {
+        makeEndBtn(W / 2 - 134, 236, t.backToMap, 0xcc182b, gotoTitle);
+        makeEndBtn(W / 2 + 134, 236, t.replayLevel, 0x36304a, () => {
+          c.destroy();
+          this.clearModal = null;
+          this.scene.stop('GameScene');
+          this.scene.stop('HudScene');
+          this.scene.start('GameScene', { level: payload.levelId, checkpoint: 0 });
+        });
+      }
     }
 
     this.clearModal = c;

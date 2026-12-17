@@ -181,6 +181,33 @@ export class StartMenuScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(25);
 
+    // Small toxic badge once World 2 is unlocked (keeps the start screen minimal)
+    if (SaveManager.isWorldUnlocked(2)) {
+      const badge = this.add
+        .rectangle(W / 2, 208, 420, 28, 0x0b2419, 0.92)
+        .setStrokeStyle(2, 0xa8ff3e)
+        .setDepth(25);
+      const badgeText = this.add
+        .text(W / 2, 208, `◆ ${t.world2Unlocked}`, {
+          fontFamily: MONO_FONT,
+          fontSize: '11px',
+          fontStyle: 'bold',
+          color: '#a8ff3e',
+        })
+        .setResolution(2)
+        .setOrigin(0.5)
+        .setDepth(26);
+      const glow = this.add.rectangle(W / 2, 227, 360, 3, 0xa8ff3e, 0.45).setDepth(25);
+      this.tweens.add({
+        targets: [badge, badgeText, glow],
+        alpha: 0.72,
+        duration: 900,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
+    }
+
     // ONE bold centerpiece START button (clean & minimal!)
     const startLabel = save.introSeen ? t.continueGame : t.startGame;
     const startBtn = this.add
