@@ -109,6 +109,26 @@ export class Synth {
     fb.connect(this.delay);
     dlp.connect(dPan);
     dPan.connect(this.musicGain);
+    // Subtle stereo chorus on the lead bus (modern width instead of a dry mono beep)
+    for (const [pan, rate, base] of [[-0.55, 0.6, 0.012], [0.55, 0.83, 0.017]] as Array<[number, number, number]>) {
+      const cd = ctx.createDelay(0.05);
+      cd.delayTime.value = base;
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = rate;
+      const lg = ctx.createGain();
+      lg.gain.value = 0.0025;
+      lfo.connect(lg);
+      lg.connect(cd.delayTime);
+      lfo.start();
+      const cg = ctx.createGain();
+      cg.gain.value = 0.32;
+      const cp = ctx.createStereoPanner();
+      cp.pan.value = pan;
+      this.leadBus.connect(cd);
+      cd.connect(cg);
+      cg.connect(cp);
+      cp.connect(this.musicGain);
+    }
     const lRev = ctx.createGain();
     lRev.gain.value = 0.35;
     this.leadBus.connect(lRev);
@@ -445,12 +465,58 @@ export class Synth {
         break;
       }
       case 'chip': {
-        add('square', 1, 0, 1);
-        add('square', 2, 4, 0.12);
-        vibrato(14, 5.5);
-        attack = 0.003;
-        sustain = 0.6;
+        // Modern "hero lead": warm detuned pulse + saw through a soft filter (no raw 8-bit square any more)
+        const flt = ctx.createBiquadFilter();
+        flt.type = 'lowpass';
+        flt.Q.value = 2;
+        flt.frequency.setValueAtTime(Math.min(9000, freq * 9), time);
+        flt.frequency.exponentialRampToValueAtTime(Math.min(5000, Math.max(1400, freq * 4.5)), time + 0.12);
+        flt.connect(env);
+        add('square', 1, -9, 0.55, flt);
+        add('sawtooth', 1, 9, 0.6, flt);
+        add('triangle', 2, 0, 0.18, flt);
+        add('sine', 1, 0, 0.35, flt);
+        vibrato(16, 5.6);
+        attack = 0.006;
+        sustain = 0.7;
+        level = vol * 0.62;
+        break;
+      }
+      case 'brass': {
+        // Big-band synth brass (filter swell + slight scoop), for chorus stabs and fanfare-like lines
+        const flt = ctx.createBiquadFilter();
+        flt.type = 'lowpass';
+        flt.Q.value = 1.2;
+        flt.frequency.setValueAtTime(freq * 1.5, time);
+        flt.frequency.exponentialRampToValueAtTime(Math.min(6000, freq * 7), time + 0.06);
+        flt.frequency.exponentialRampToValueAtTime(Math.min(4000, freq * 4), time + Math.max(0.12, dur));
+        flt.connect(env);
+        for (const [d, l] of [[-14, 0.7], [0, 0.8], [14, 0.7]] as Array<[number, number]>) {
+          const o = add('sawtooth', 1, d, l, flt);
+          o.detune.setValueAtTime(d - 40, time);
+          o.detune.linearRampToValueAtTime(d, time + 0.05);
+        }
+        add('sawtooth', 0.5, 0, 0.25, flt);
+        vibrato(12, 5.2);
+        attack = 0.025;
+        sustain = 0.8;
         level = vol * 0.55;
+        break;
+      }
+      case 'pluck': {
+        // Bouncy marimba / e-piano pluck for counter-lines and arpeggios
+        add('sine', 1, 0, 1);
+        add('triangle', 2, 3, 0.25);
+        add('sine', 4, 0, 0.12);
+        const clickF = ctx.createBiquadFilter();
+        clickF.type = 'bandpass';
+        clickF.frequency.value = Math.min(8000, freq * 6);
+        clickF.connect(env);
+        add('sawtooth', 3, 0, 0.08, clickF);
+        attack = 0.002;
+        sustain = 0;
+        release = 0;
+        level = vol * 1.0;
         break;
       }
       case 'synth': {
@@ -513,14 +579,14 @@ export class Synth {
 
     env.gain.setValueAtTime(0.0001, time);
     env.gain.linearRampToValueAtTime(level, time + attack);
-    if (voice === 'bell') {
-      env.gain.exponentialRampToValueAtTime(0.0008, time + Math.max(0.25, dur * 1.4));
+    if (voice === 'bell' || voice === 'pluck') {
+      env.gain.exponentialRampToValueAtTime(0.0008, time + (voice === 'pluck' ? Math.min(0.6, Math.max(0.18, dur * 1.2)) : Math.max(0.25, dur * 1.4)));
     } else {
       env.gain.setTargetAtTime(level * sustain, time + attack, 0.08);
       env.gain.setValueAtTime(level * sustain, time + Math.max(attack + 0.01, dur - release));
       env.gain.exponentialRampToValueAtTime(0.0008, time + dur + 0.02);
     }
-    const end = time + (voice === 'bell' ? Math.max(0.25, dur * 1.4) : dur) + 0.05;
+    const end = time + (voice === 'bell' ? Math.max(0.25, dur * 1.4) : voice === 'pluck' ? Math.min(0.6, Math.max(0.18, dur * 1.2)) : dur) + 0.05;
     for (const o of oscs) {
       o.start(time);
       o.stop(end);

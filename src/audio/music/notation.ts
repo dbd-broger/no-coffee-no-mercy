@@ -193,8 +193,22 @@ function compileSection(ctx: SongCtx, sec: Section): CompiledStep[] {
         const len = holdLen(bass, i);
         const base = root / 2;
         const nextRoot = chordF[Math.floor(i / 16) + 1] ?? chordF[0];
+        const third = Math.pow(2, (ctx.scale[2] ?? 3) / 12);
+        const sixth = Math.pow(2, (ctx.scale[5] ?? 8) / 12);
         const f =
-          c === 'f' ? base * Math.pow(2, 7 / 12) : c === 'o' ? base * 2 : c === 'n' ? nextRoot / 2 : base;
+          c === 'f'
+            ? base * Math.pow(2, 7 / 12)
+            : c === 'o'
+              ? base * 2
+              : c === 'n'
+                ? nextRoot / 2
+                : c === 'c'
+                  ? (nextRoot / 2) * Math.pow(2, -1 / 12)
+                  : c === 't'
+                    ? base * third
+                    : c === 's'
+                      ? base * sixth
+                      : base;
         st.bass = { freq: f, steps: len };
       }
     } else if (st.guitar && st.guitar.kind !== 'harm') {
@@ -265,7 +279,7 @@ export function compileSong(def: SongDef): CompiledSong {
 // ---------------------------------------------------------------------------------------------
 
 const RIFF_OK = new Set(['x', 'o', '-', '.', 'a', 'b', 'f', 'h']);
-const BASS_OK = new Set(['r', 'f', 'o', 'n', '-', '.']);
+const BASS_OK = new Set(['r', 'f', 'o', 'n', 'c', 't', 's', '-', '.']);
 const LANES: Record<keyof Groove, Set<string>> = {
   kick: new Set(['x', 'X', '.']),
   snare: new Set(['x', 'X', 'g', 'f', '.']),

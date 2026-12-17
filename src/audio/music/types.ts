@@ -8,7 +8,9 @@ export type Mode = 'minor' | 'phrygian' | 'harmonicMinor' | 'dorian' | 'major' |
 
 export type LeadVoice =
   | 'guitar' // distorted lead guitar with delay (classic metal lead)
-  | 'chip' // clean square-wave lead, very catchy, cuts through everything (the "earworm" voice)
+  | 'chip' // warm modern hero lead (detuned pulse+saw, soft filter) — the catchy "earworm" voice
+  | 'brass' // big-band synth brass: chorus stabs, fanfare lines (Nintendo-style punch)
+  | 'pluck' // bouncy marimba / e-piano pluck: counter-melodies, arpeggios, playful bass-answer lines
   | 'synth' // detuned saw synth lead (cyber / industrial)
   | 'organ' // drawbar-ish organ (gothic / doom)
   | 'bell' // glassy bell / glockenspiel (counter-melodies, intros)
@@ -42,7 +44,8 @@ export interface Section {
    *  'f' power chord on the fifth, 'h' pinch harmonic squeal (sparingly!).
    */
   riff?: string;
-  /** Bass step string: 'r' root, 'f' fifth, 'o' octave up, 'n' passing note (next bar's root), '-' sustain, '.' rest.
+  /** Bass step string: 'r' root, 'f' fifth, 'o' octave up, 't' third (scale-aware), 's' sixth/b6 (scale-aware),
+   *  'n' next bar's root, 'c' chromatic approach (semitone below next bar's root), '-' sustain, '.' rest.
    *  Omit = bass doubles the riff's root rhythm. */
   bass?: string;
   /** Main melody, space-separated tokens, one per 16th: degree ("0", "4", "7", "-2", "3b", "5#"), '-' hold, '.' rest. */

@@ -3,7 +3,7 @@ import type { Synth } from './Synth';
 import { compileSong, type CompiledSong, type CompiledStep } from './music/notation';
 import type { SongDef } from './music/types';
 
-const LEAD_VOL: Record<string, number> = { guitar: 0.085, chip: 0.1, synth: 0.085, organ: 0.07, bell: 0.075, choir: 0.05 };
+const LEAD_VOL: Record<string, number> = { guitar: 0.085, chip: 0.1, brass: 0.09, pluck: 0.08, synth: 0.085, organ: 0.07, bell: 0.075, choir: 0.05 };
 const PERC_TOMS = { h: 196, m: 140, l: 98 } as const;
 const TOM_PAN = { h: -0.3, m: 0, l: 0.3 } as const;
 

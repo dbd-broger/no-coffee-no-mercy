@@ -32,13 +32,14 @@ be a whole number of bars (16, 32, 48, 64 steps) and **not longer than the secti
   Write 16 tokens per bar and break the string per bar (see lvl1 `HOOK`).
 - **`riff`** (one char per 16th): `x` palm-mute chug, `o` open power chord (sustain with `-`), `a` chord a minor third
   up, `b` chord a semitone up (phrygian stab), `f` chord on the fifth, `h` pinch-harmonic squeal (rare!), `-`, `.`.
-- **`bass`** (optional, one char per 16th): `r` root, `f` fifth, `o` octave, `n` next bar's root (walk-up), `-`, `.`.
+- **`bass`** (optional, one char per 16th): `r` root, `f` fifth, `o` octave, `t` third, `s` sixth (scale-aware),
+  `n` next bar's root (walk-up), `c` chromatic approach (semitone below next bar's root), `-`, `.`.
   Omit it and the bass doubles the riff (usually right for metal).
 - **`drums`/`fill`**: groove name from `grooves.ts` or an inline `{ kick, snare, hat, tom? }` (16 or 32 chars per lane).
   `fill` replaces the groove on the **last bar** of the section. A crash + kick lands on every section start
   automatically (`crash: false` to disable, e.g. for a quiet intro).
-- **Voices**: `guitar` (distorted lead + echo), `chip` (clean square, the most "earwormy", great for hooks),
-  `synth` (detuned saws), `organ`, `bell` (counter-melodies, intros), `choir`.
+- **Voices**: `guitar` (distorted lead + echo), `chip` (warm modern hero lead), `brass` (synth brass stabs/fanfares),
+  `pluck` (marimba / e-piano), `synth` (detuned saws), `organ`, `bell` (counter-melodies, intros), `choir`.
 - **`harmony: 2`** adds a parallel third above the lead (classic twin-guitar), `4` a fifth, `-3` a sixth below.
 - **`pad`** `doom|choir|strings|organ`, **`perc`** `tribal|steel|timp|alarm`, **`energy`** 0.6–1.2 (dynamics).
 - **`form`** = section names in play order; **`loopFrom`** = form index where the loop restarts (skip the intro).
@@ -59,6 +60,23 @@ be a whole number of bars (16, 32, 48, 64 steps) and **not longer than the secti
 5. **Keep it simple**: no more than 2 melodic lines at once (lead + counter OR lead + harmony). Melodies must fit the
    bar's chord (avoid the semitone above a chord tone on strong beats).
 6. **Identity per track**: keep each song's BPM, key and mood/genre (below). BPM is LOCKED, never tied to gameplay.
+
+## Round 2 direction: "a bit more modern, a bit less 8-bit, Nintendo-catchy — still zombie metal"
+
+The owner's favourite soundtracks are Nintendo's Mario scores. Take the *craft* from them, not the notes (original
+content only!), and keep the brutal metal/zombie theme — guitars and drums stay the backbone. Only *a little* change:
+- **Timbres**: `chip` is now a warm modern hero lead (no raw square). New voices: `brass` (big-band synth brass:
+  short chorus stabs, fanfare answers) and `pluck` (marimba / e-piano: bouncy counter-lines, arpeggios).
+  Use `chip` for at most ONE section per song; prefer `guitar`, `brass`, `pluck`, `organ`, `choir`.
+- **Bouncy bass** (Mario craft): in verses and pre-choruses write active bass lines instead of only doubling chugs —
+  root/octave jumps (`r.o.r.o.`), root-fifth walks (`r.f.o.f.`), thirds/sixths (`t`, `s`) and walk-ups into the next
+  bar (`n`, `c` = chromatic approach a semitone below the next root). Breakdowns stay heavy (omit bass or plain `r`).
+- **Call & response**: lead phrase → short brass or pluck answer in the gaps (the `counter` line), like a band.
+- **Syncopation**: anticipations (a note on the "and" before the downbeat, held over the bar line) make hooks bounce.
+- **Major colour where it fits**: power chords have no third, so the colour comes from the melody/bass. For one
+  heroic, Nintendo-bright moment (map themes, a chorus lift) use the raised third `2#` (major third in minor keys)
+  or raised sixth `5#` in the melody, and `t` sounds the scale's own third in the bass — the rest stays minor/phrygian and dark.
+- Keep hooks recognisable: change rhythm/voice/accompaniment, not the hook's identity.
 
 ## Track list (identity to keep)
 
