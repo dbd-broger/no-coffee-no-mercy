@@ -22,7 +22,7 @@ const tomThrash: Groove = {
 
 // Intro: floor-tom march.
 const tomGallop: Groove = {
-  kick: 'x.x.x.x.x.x.x.x.',
+  kick: 'x...x...x...x...',
   snare: '....x.......x...',
   hat: 'x...x...x...x...',
   tom: 'l.m.l.m.l.m.l.m.',

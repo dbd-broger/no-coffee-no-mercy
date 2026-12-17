@@ -15,10 +15,10 @@ export const GROOVES: Record<string, Groove> = {
   rockDrive: { kick: 'x.x...x.x.x.....', snare: '....x.......x...', hat: 'X.x.X.x.X.x.X.x.' },
   thrash: { kick: 'x.x...x.x.x...x.', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.' },
   skank: { kick: 'x...x...x...x...', snare: '..x...x...x...x.', hat: 'x.x.x.x.x.x.x.x.' }, // polka thrash beat
-  dbeat: { kick: 'x.xx..x.x.xx..x.', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.' },
-  gallop: { kick: 'x.xxx.xxx.xxx.xx', snare: '....x.......x...', hat: 'x...x...x...x...' },
-  doubleKick: { kick: 'xxxxxxxxxxxxxxxx', snare: '....x.......x...', hat: 'x...x...x...x...' },
-  blast: { kick: 'x.x.x.x.x.x.x.x.', snare: '.x.x.x.x.x.x.x.x', hat: 'x.x.x.x.x.x.x.x.' },
+  dbeat: { kick: 'x.x...x.x.xx....', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.' },
+  gallop: { kick: 'x..x..x.x..x..x.', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.' }, // bouncy (was a metal gallop)
+  doubleKick: { kick: 'x.x...x.xx....x.', snare: '....x.......x...', hat: 'o.x.o.x.o.x.o.x.' }, // driving rock (was 16th double kick)
+  blast: { kick: 'x...x...x...x...', snare: '....x.......x...', hat: 'xxoxxxoxxxoxxxox' }, // four-on-the-floor dance rock (was blast beat)
   halftime: { kick: 'x.....x...x.....', snare: '........x.......', hat: 'x...x...x...x...' },
   doom: { kick: 'x.....x.x.x.....', snare: '....x.......x...', hat: 'r...r...r...r...' },
   sludge: { kick: 'x..x..x...x.....', snare: '........x.......', hat: 'r.......r.......', tom: '..............ml' },
@@ -26,10 +26,10 @@ export const GROOVES: Record<string, Groove> = {
   stomp: { kick: 'X..x..x.X..x....', snare: '....X.......X...', hat: 'x.x.x.x.x.x.x.x.' },
   rideDrive: { kick: 'x.x...x.x.x...x.', snare: '....x.......x...', hat: 'b.r.r.r.b.r.r.r.' },
   industrial: { kick: 'x...x...x.x.x...', snare: '....x.......x...', hat: 'xxXxxxXxxxXxxxXx' },
-  cyber: { kick: 'xxx.x.x.x.x.xxx.', snare: '....x.......x...', hat: 'x.X.x.X.x.X.x.X.' },
+  cyber: { kick: 'x..x..x.x.x...x.', snare: '....x.......x...', hat: 'x.X.x.X.x.X.x.X.' },
   tribal: { kick: 'x..x..x.x..x..x.', snare: '....x.......x...', hat: 'x...x...x...x...', tom: '..l..m.h..l..m.h' },
-  grind: { kick: 'x.x.x.x.x.x.x.x.', snare: '....x..g....x..g', hat: 'x.x.x.x.x.x.x.x.' },
-  symphonic: { kick: 'x.xxx.x.x.xxx.x.', snare: '....x.......x...', hat: 'r.r.r.r.r.r.r.r.' },
+  grind: { kick: 'x.x...x.x.x...x.', snare: '....x..g....x..g', hat: 'x.x.x.x.x.x.x.x.' },
+  symphonic: { kick: 'x.....x.x.x...x.', snare: '....x.......x...', hat: 'r.r.r.r.r.r.r.r.' },
   shuffle: { kick: 'x.....x.x.......', snare: '....x..g....x...', hat: 'x..xx..xx..xx..x' },
   biker: { kick: 'x..x..x.x..x....', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.' },
   chorusOpen: { kick: 'x.x...x.x.x...x.', snare: '....x.......x...', hat: 'o.x.o.x.o.x.o.x.' },
@@ -41,5 +41,5 @@ export const GROOVES: Record<string, Groove> = {
   fillStop: { kick: 'x.......x.....x.', snare: '....x.......X...', hat: 'x.x.x.x.c.......' },
   fillFlam: { kick: 'x.x.x.x.x.x.x.x.', snare: '....f.......f.ff', hat: 'x.x.x.x.x.x.....' },
   fillTomGallop: { kick: 'x.......x.......', snare: '....x.......x...', hat: 'x.x.x.x.........', tom: '........h.hm.ml.' },
-  fillKickRun: { kick: 'x.x.x.x.xxxxxxxx', snare: '....x.......X..X', hat: 'x.x.x.x.x.x.x.x.' },
+  fillKickRun: { kick: 'x.x.x.x.x.x.x.xx', snare: '....x.......X..X', hat: 'x.x.x.x.x.x.x.x.' },
 };
