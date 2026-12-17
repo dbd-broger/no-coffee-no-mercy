@@ -88,6 +88,23 @@ export interface Translations {
   world2Unlocked: string;
   switchWorldHint: string;
   devUnlockAll: string;
+  // === LIVES / BEANS / GOLDEN MUGS ===
+  livesLabel: string;
+  beansLabel: string;
+  mugsLabel: string;
+  mugName: string;
+  mugCollected: string;
+  mugAlreadyFound: string;
+  allMugsFound: string;
+  extraLife: string;
+  oneUpName: string;
+  beanLifeBonus: string;
+  lifeLost: string;
+  lastLife: string;
+  gameOverTitle: string;
+  gameOverSub: string;
+  gameOverBack: string;
+  enemiesRespawn: string;
   map2Header: string;
   nextWorld: string;
   boss2Name: string;
@@ -205,6 +222,22 @@ export const TEXT: Record<Lang, Translations> = {
     world2Unlocked: 'WORLD 2 UNLOCKED: THE VITABEAN PLANTATION!',
     switchWorldHint: 'Q / E: SWITCH WORLD  •  LB / RB',
     devUnlockAll: '☠ TEST MODE: ALL 12 LEVELS UNLOCKED ☠',
+    livesLabel: 'LIVES',
+    beansLabel: 'BEANS',
+    mugsLabel: 'GOLDEN MUGS',
+    mugName: 'GOLDEN MUG',
+    mugCollected: 'GOLDEN MUG FOUND!',
+    mugAlreadyFound: 'GOLDEN MUG (ALREADY FOUND)',
+    allMugsFound: 'ALL 3 GOLDEN MUGS! FULL CAFFEINE!',
+    extraLife: '1-UP! EXTRA LIFE!',
+    oneUpName: 'TRIPLE ESPRESSO',
+    beanLifeBonus: '100 BEANS = EXTRA LIFE!',
+    lifeLost: 'LIFE LOST',
+    lastLife: 'LAST LIFE! DON\'T SCREW IT UP!',
+    gameOverTitle: 'GAME OVER',
+    gameOverSub: 'No lives left. Back to the start of the world — no mercy.',
+    gameOverBack: 'BACK TO WORLD START',
+    enemiesRespawn: 'THE DEAD ARE BACK...',
     map2Header: 'VITABEAN JUNGLE MAP',
     nextWorld: 'WORLD 2 ▶',
     boss2Name: 'VITABEAN HYDRA',
@@ -329,6 +362,22 @@ export const TEXT: Record<Lang, Translations> = {
     world2Unlocked: 'WELT 2 FREIGESCHALTET: DIE VITABEAN-PLANTAGE!',
     switchWorldHint: 'Q / E: WELT WECHSELN  •  LB / RB',
     devUnlockAll: '☠ TESTMODUS: ALLE 12 LEVEL FREIGESCHALTET ☠',
+    livesLabel: 'LEBEN',
+    beansLabel: 'BOHNEN',
+    mugsLabel: 'GOLDENE TASSEN',
+    mugName: 'GOLDENE TASSE',
+    mugCollected: 'GOLDENE TASSE GEFUNDEN!',
+    mugAlreadyFound: 'GOLDENE TASSE (SCHON GEFUNDEN)',
+    allMugsFound: 'ALLE 3 GOLDENEN TASSEN! VOLLES KOFFEIN!',
+    extraLife: '1-UP! EXTRALEBEN!',
+    oneUpName: 'DREIFACH-ESPRESSO',
+    beanLifeBonus: '100 BOHNEN = EXTRALEBEN!',
+    lifeLost: 'LEBEN VERLOREN',
+    lastLife: 'LETZTES LEBEN! JETZT NICHT VERKACKEN!',
+    gameOverTitle: 'GAME OVER',
+    gameOverSub: 'Keine Leben mehr. Zurück an den Anfang der Welt — keine Gnade.',
+    gameOverBack: 'ZURÜCK ZUM WELTANFANG',
+    enemiesRespawn: 'DIE TOTEN SIND ZURÜCK...',
     map2Header: 'VITABEAN-DSCHUNGELKARTE',
     nextWorld: 'WELT 2 ▶',
     boss2Name: 'VITABEAN-HYDRA',

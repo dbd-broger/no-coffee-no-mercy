@@ -1088,6 +1088,35 @@ class SoundEngineImpl {
     }
   }
 
+  // =====================================================================
+  // LIVES / COLLECTIBLES SFX (STUBS: gameplay agent replaces bodies, keep names)
+  // =====================================================================
+
+  /** Coffee bean pickup: short bright 'bling' (called often — keep it tiny). */
+  playBean(): void {
+    this.playTypeBlip(true);
+  }
+
+  /** Golden Mug found: sparkling rising arpeggio. */
+  playMug(): void {
+    this.playPickup(true);
+  }
+
+  /** Extra life (1-UP item or 100 beans): triumphant guitar lick. */
+  playOneUp(): void {
+    this.playCheckpoint();
+  }
+
+  /** Life lost: short descending doom chord. */
+  playLifeLost(): void {
+    this.playPlayerHurt();
+  }
+
+  /** Game over: heavy slow doom sting. */
+  playGameOver(): void {
+    this.playExplosion(true);
+  }
+
   // --- 16-BAR (256-STEP) LONG-FORM HEAVY METAL & ROCK ENGINE (CONSTANT LOCKED BPM!) ---
   playMusic(track: MusicTrack): void {
     if (this.currentTrack === track && this.schedulerId !== null) return;

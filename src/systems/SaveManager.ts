@@ -19,6 +19,12 @@ export interface SaveData {
   activeLevel: number;
   activeCheckpoint: number;
   levelStats: Record<number, LevelStats>;
+  /** Lives left (game starts with START_LIVES). 0 lives on death = GAME OVER → world restarts. */
+  lives: number;
+  /** Coffee beans collected towards the next extra life (BEANS_PER_LIFE beans = +1 life). */
+  beans: number;
+  /** Golden Mugs (3 per level, Mario-star style achievements), saved when the level is cleared. */
+  levelMugs: Record<number, boolean[]>;
   settings: {
     sfxMuted: boolean;
     musicMuted: boolean;
@@ -28,6 +34,11 @@ export interface SaveData {
 }
 
 const STORAGE_KEY = 'no_coffee_no_mercy_save_v3';
+
+export const START_LIVES = 5;
+export const MAX_LIVES = 99;
+export const BEANS_PER_LIFE = 100;
+export const MUGS_PER_LEVEL = 3;
 
 function detectDefaultLang(): Lang {
   if (typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('de')) {
@@ -48,6 +59,9 @@ function createDefaultSave(): SaveData {
     activeLevel: 1,
     activeCheckpoint: 0,
     levelStats: {},
+    lives: START_LIVES,
+    beans: 0,
+    levelMugs: {},
     settings: {
       sfxMuted: false,
       musicMuted: false,
@@ -77,6 +91,15 @@ class SaveManagerImpl {
         world2IntroSeen: Boolean(parsed.world2IntroSeen),
         lastSelectedWorld: parsed.lastSelectedWorld === 2 ? 2 : 1,
         levelStats: { ...def.levelStats, ...(parsed.levelStats ?? {}) },
+        lives:
+          typeof parsed.lives === 'number' && parsed.lives > 0
+            ? Math.min(MAX_LIVES, Math.floor(parsed.lives))
+            : START_LIVES,
+        beans:
+          typeof parsed.beans === 'number' && parsed.beans >= 0
+            ? Math.floor(parsed.beans) % BEANS_PER_LIFE
+            : 0,
+        levelMugs: { ...(parsed.levelMugs ?? {}) },
         settings: { ...def.settings, ...(parsed.settings ?? {}) },
       };
     } catch {
@@ -155,6 +178,88 @@ class SaveManagerImpl {
     this.data.unlockedLevel = 12;
     this.data.introSeen = true;
     this.data.justUnlockedLevel = null;
+    this.data.lives = MAX_LIVES; // tester mode: plenty of lives
+    this.persist();
+  }
+
+  // ===================================================================
+  // LIVES, BEANS (extra-life currency) & GOLDEN MUGS (3 per level)
+  // ===================================================================
+
+  getLives(): number {
+    return this.data.lives;
+  }
+
+  getBeans(): number {
+    return this.data.beans;
+  }
+
+  /** +n lives (capped at MAX_LIVES). Returns the new total. */
+  addLives(n = 1): number {
+    this.data.lives = Math.min(MAX_LIVES, this.data.lives + n);
+    this.persist();
+    return this.data.lives;
+  }
+
+  /** Called once per player death. Returns lives LEFT (0 = game over). Persists immediately. */
+  loseLife(): number {
+    this.data.lives = Math.max(0, this.data.lives - 1);
+    this.persist();
+    return this.data.lives;
+  }
+
+  /** Add collected beans; every BEANS_PER_LIFE beans converts into +1 life. Returns lives gained. */
+  addBeans(n = 1): number {
+    this.data.beans += n;
+    let gained = 0;
+    while (this.data.beans >= BEANS_PER_LIFE) {
+      this.data.beans -= BEANS_PER_LIFE;
+      gained++;
+    }
+    if (gained > 0) this.data.lives = Math.min(MAX_LIVES, this.data.lives + gained);
+    this.persist();
+    return gained;
+  }
+
+  /** Golden Mugs saved for a level (always length MUGS_PER_LEVEL). */
+  getLevelMugs(level: number): boolean[] {
+    const saved = this.data.levelMugs[level] ?? [];
+    return Array.from({ length: MUGS_PER_LEVEL }, (_, i) => Boolean(saved[i]));
+  }
+
+  /** Number of mugs saved for a level / for a whole world (levels of that world) / overall. */
+  countMugs(levels?: number[]): number {
+    const ids = levels ?? Object.keys(this.data.levelMugs).map(Number);
+    return ids.reduce((sum, id) => sum + this.getLevelMugs(id).filter(Boolean).length, 0);
+  }
+
+  /** Merge mugs collected during a run (OR). Called on level clear. */
+  saveLevelMugs(level: number, collected: boolean[]): void {
+    const prev = this.getLevelMugs(level);
+    this.data.levelMugs[level] = prev.map((v, i) => v || Boolean(collected[i]));
+    this.persist();
+  }
+
+  /**
+   * GAME OVER: lives ran out. The player is sent back to the start of that world:
+   * progress inside the world is reset (unlockedLevel = first level of the world),
+   * lives refill to START_LIVES, beans reset. Golden Mugs (achievements) and stats are kept.
+   */
+  gameOverResetWorld(world: 1 | 2): void {
+    const first = world === 2 ? 7 : 1;
+    const last = world === 2 ? 12 : 6;
+    // Only reset progress INSIDE an unfinished world. A world whose final boss was already
+    // beaten stays completed (e.g. game over while replaying World 1 keeps World 2 open).
+    if (!this.data.levelStats[last]?.cleared) {
+      this.data.unlockedLevel = Math.min(this.data.unlockedLevel, first);
+    }
+    this.data.lastSelectedLevel = first;
+    this.data.lastSelectedWorld = world;
+    this.data.justUnlockedLevel = null;
+    this.data.activeLevel = first;
+    this.data.activeCheckpoint = 0;
+    this.data.lives = START_LIVES;
+    this.data.beans = 0;
     this.persist();
   }
 

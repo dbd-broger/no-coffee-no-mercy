@@ -23,6 +23,22 @@ export interface HudSnapshot {
   bossHp: number;
   bossMaxHp: number;
   bossPhase: 1 | 2 | 3;
+  /** Lives left (SaveManager.getLives()). */
+  lives: number;
+  /** Beans towards the next extra life (0..BEANS_PER_LIFE-1). */
+  beans: number;
+  /** Golden Mugs collected in this run (length 3). */
+  mugs: boolean[];
+  /** Golden Mugs already saved for this level from earlier clears (length 3). */
+  mugsSaved: boolean[];
+}
+
+/** Emitted by GameScene as 'hud-game-over' when the last life is lost (save already reset). */
+export interface GameOverPayload {
+  levelId: number;
+  world: 1 | 2;
+  /** First level of the world the player is sent back to (1 or 7). */
+  restartLevel: number;
 }
 
 export interface LevelClearPayload {
@@ -33,6 +49,11 @@ export interface LevelClearPayload {
   splats: number;
   deaths: number;
   maxCombo: number;
+  /** Golden Mugs collected in this run (length 3) and the saved total for this level after merging. */
+  mugs: boolean[];
+  mugsSaved: boolean[];
+  /** Beans picked up in this run. */
+  beansCollected: number;
 }
 
 interface TouchZone {

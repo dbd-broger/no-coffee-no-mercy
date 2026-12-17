@@ -80,6 +80,25 @@ export interface CheckpointDef {
   labelDe: string;
 }
 
+/** Position (tile units, like pickups) of a collectible: coffee bean, Golden Mug or 1-UP. */
+export interface CollectibleSpawn {
+  x: number;
+  y: number;
+}
+
+/** Helper for level data: a horizontal row of `count` beans starting at (x, y), `dx` tiles apart. */
+export function beanRow(x: number, y: number, count: number, dx = 1): CollectibleSpawn[] {
+  return Array.from({ length: count }, (_, i) => ({ x: x + i * dx, y }));
+}
+
+/** Helper for level data: an arc of `count` beans from x to x + width, peaking `height` tiles above y. */
+export function beanArc(x: number, y: number, width: number, height: number, count: number): CollectibleSpawn[] {
+  return Array.from({ length: count }, (_, i) => {
+    const t = count === 1 ? 0.5 : i / (count - 1);
+    return { x: x + t * width, y: y - Math.sin(t * Math.PI) * height };
+  });
+}
+
 export interface QuipTrigger {
   x: number;
   en: string;
@@ -153,7 +172,14 @@ export interface LevelConfig {
   enemies: EnemySpawn[];
   barrels: BarrelSpawn[];
   pickups: PickupSpawn[];
+  /** Exactly ONE checkpoint per normal level (id 1), none in boss arenas. */
   checkpoints: CheckpointDef[];
+  /** Coffee beans (extra-life currency, 100 = +1 life). Typically 50-80 per level. */
+  beans?: CollectibleSpawn[];
+  /** Exactly 3 Golden Mugs per level (Mario-star style achievements), some hidden/hard to reach. */
+  mugs?: CollectibleSpawn[];
+  /** Rare 1-UP items (Triple Espresso): +1 life. 0-1 per level, well hidden. */
+  extraLives?: CollectibleSpawn[];
   quips: QuipTrigger[];
   props: PropDef[];
 }

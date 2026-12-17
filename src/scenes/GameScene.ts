@@ -181,6 +181,10 @@ export class GameScene extends Phaser.Scene {
 
   private startTimeMs = 0;
   private deaths = 0;
+  /** Golden Mugs collected in this run (kept across deaths inside the run; saved on clear). */
+  private runMugs: boolean[] = [false, false, false];
+  /** Beans picked up in this run (for the clear card). */
+  private runBeans = 0;
   private splats = 0;
   private combo = 0;
   private maxCombo = 0;
@@ -213,6 +217,8 @@ export class GameScene extends Phaser.Scene {
     this.checkpoints = [];
     this.triggeredQuips.clear();
     this.deaths = 0;
+    this.runMugs = [false, false, false];
+    this.runBeans = 0;
     this.splats = 0;
     this.combo = 0;
     this.maxCombo = 0;
@@ -1176,6 +1182,10 @@ export class GameScene extends Phaser.Scene {
       bossHp,
       bossMaxHp,
       bossPhase,
+      lives: SaveManager.getLives(),
+      beans: SaveManager.getBeans(),
+      mugs: this.runMugs.slice(),
+      mugsSaved: SaveManager.getLevelMugs(this.levelCfg.id),
     };
     this.events.emit('hud-update', snap);
   }
@@ -1212,6 +1222,9 @@ export class GameScene extends Phaser.Scene {
         splats: this.splats,
         deaths: this.deaths,
         maxCombo: this.maxCombo,
+        mugs: this.runMugs.slice(),
+        mugsSaved: SaveManager.getLevelMugs(this.levelCfg.id),
+        beansCollected: this.runBeans,
       });
     });
   }
@@ -1259,6 +1272,9 @@ export class GameScene extends Phaser.Scene {
             splats: this.splats,
             deaths: this.deaths,
             maxCombo: this.maxCombo,
+            mugs: this.runMugs.slice(),
+            mugsSaved: SaveManager.getLevelMugs(this.levelCfg.id),
+            beansCollected: this.runBeans,
           });
         },
       });
